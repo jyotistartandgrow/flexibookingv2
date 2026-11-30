@@ -284,6 +284,16 @@ svg.p-icon.p-datepicker-prev-icon {
   .fx-gift-details-box.fx-rightpopup-middle.fx-rightpopup .continuebtn{
     width: 93%;
   }
+ .fx-rightpopup-middle.fx-rightpopup .fx-common.fx-gift-quantity-box {
+    width: 100%;
+    display: inline-block;
+    margin-bottom: 10px;
+    position: fixed;
+    z-index: 9999;
+    bottom: 68px;
+    background: #fff;
+    padding-top: 10px;
+  }
 }
 
 
