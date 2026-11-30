@@ -110,13 +110,14 @@
 }
 
 .fx-stepper-tabstyle .checkoutstep {
-  width: 83%;
+  width: 82%;
   z-index: 2;
 }
 
 .fx-stepper-tabstyle .paymentstep {
   width: 100%;
   z-index: 1;
+      padding-right: 23px;
 }
 
 /* ✅ Active step on top */
@@ -158,7 +159,7 @@
 }
 
 .fx-stepper-tabstyle .checkoutstep.active {
-  width: 35%;
+  width: 33%;
   border: 1px solid var(--primary-color);
   background: #fff;
   text-align: center;

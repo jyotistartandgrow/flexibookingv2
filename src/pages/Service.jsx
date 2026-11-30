@@ -2602,81 +2602,50 @@ export default function Service(props) {
                     <div
                       className={
                         gift
-                          ? "fx-rightpopup-middle fx-rightpopup"
+                          ? "fx-rightpopup-middle fx-rightpopup fx-gift-details-box"
                           : "fx-rightpopup"
                       }
                     >
                       <div className="fx-right-box-detsila">
                         {gift && (
-                          <div className="fx-center-content">
-                            <h4>{productDetails.service_title}</h4>
-                            <a
-                              className="close"
-                              href="#"
-                              onClick={() => setVisible(false)}
-                            >
-                              &times;
-                            </a>
-
-                            <p>
-                              <span
-                                className={
-                                  readmorecl || gift
-                                    ? "fx-expand-readmore"
-                                    : "fx-des"
-                                }
+                          <>
+                            <div className="fx-center-content">
+                              <h4>{productDetails.service_title}</h4>
+                              <a
+                                className="close"
+                                href="#"
+                                onClick={() => setVisible(false)}
                               >
-                                {decodeHtml(productDetails.svc_long_desc)}
-                              </span>
-                              {productDetails.svc_long_desc != "N/A" &&
-                                (productDetails.svc_long_desc
-                                  ?.trim()
-                                  .split(/\s+/).length ?? 0) > 25 &&
-                                !gift && (
-                                  <span
-                                    className="readmore"
-                                    onClick={() => setReadmorecl(!readmorecl)}
-                                  >
-                                    {readmorecl
-                                      ? __("Read Less")
-                                      : __("Read More")}
-                                  </span>
-                                )}
-                            </p>
+                                &times;
+                              </a>
 
-                            <div className="fx-common">
-                              {/* <h5>Quantity</h5> */}
-                              <div className="fx-quantitybox">
-                                <button
-                                  type="button"
-                                  className="decrement"
-                                  disabled={giftQuantity <= giftMinQuantity}
-                                  onClick={() => updateGiftQuantity("minus")}
-                                >
-                                  -
-                                </button>
-                                <input
-                                  type="number"
-                                  min={giftMinQuantity}
-                                  max={
-                                    Number.isFinite(giftMaxQuantity)
-                                      ? giftMaxQuantity
-                                      : undefined
+                              <p>
+                                <span
+                                  className={
+                                    readmorecl || gift
+                                      ? "fx-expand-readmore"
+                                      : "fx-des"
                                   }
-                                  value={giftQuantity}
-                                  readOnly
-                                />
-                                <button
-                                  type="button"
-                                  className="increment"
-                                  disabled={giftQuantity >= giftMaxQuantity}
-                                  onClick={() => updateGiftQuantity("add")}
                                 >
-                                  +
-                                </button>
-                              </div>
+                                  {decodeHtml(productDetails.svc_long_desc)}
+                                </span>
+                                {productDetails.svc_long_desc != "N/A" &&
+                                  (productDetails.svc_long_desc
+                                    ?.trim()
+                                    .split(/\s+/).length ?? 0) > 25 &&
+                                  !gift && (
+                                    <span
+                                      className="readmore"
+                                      onClick={() => setReadmorecl(!readmorecl)}
+                                    >
+                                      {readmorecl
+                                        ? __("Read Less")
+                                        : __("Read More")}
+                                    </span>
+                                  )}
+                              </p>
                             </div>
-                          </div>
+                          </>
                         )}
 
                         {!gift && (
@@ -2944,6 +2913,39 @@ export default function Service(props) {
                               )}
                           </>
                         )}
+                      </div>
+
+                      <div className="fx-common  fx-gift-quantity-box">
+                        {/* <h5>Quantity</h5> */}
+                        <div className="fx-quantitybox">
+                          <button
+                            type="button"
+                            className="decrement"
+                            disabled={giftQuantity <= giftMinQuantity}
+                            onClick={() => updateGiftQuantity("minus")}
+                          >
+                            -
+                          </button>
+                          <input
+                            type="number"
+                            min={giftMinQuantity}
+                            max={
+                              Number.isFinite(giftMaxQuantity)
+                                ? giftMaxQuantity
+                                : undefined
+                            }
+                            value={giftQuantity}
+                            readOnly
+                          />
+                          <button
+                            type="button"
+                            className="increment"
+                            disabled={giftQuantity >= giftMaxQuantity}
+                            onClick={() => updateGiftQuantity("add")}
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
 
                       {bundleId > 0 && !gift && (
