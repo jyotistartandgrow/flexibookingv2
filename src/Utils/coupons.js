@@ -60,3 +60,51 @@ export const clearCoupons = (dispatch) => {
   dispatch(setCouponlist([]));
   dispatch(setBookingCoupons({ bookingKey: null, codes: [] }));
 };
+
+/** Purchase kind the coupon preflight checks against, from the current flow. */
+export const purchaseKindFor = (gift, openDatePurchase) =>
+  openDatePurchase ? "open_date" : gift ? "gift" : "normal";
+
+const couponPreflightUrl = () =>
+  String(axiosInstance.defaults.baseURL || "").replace(
+    /\/booking\/v1\/?$/,
+    "/bm-coupons/v1/preflight",
+  );
+
+const firstError = (body) =>
+  decodeHtml(
+    []
+      .concat(body?.error ?? [])
+      .filter(Boolean)
+      .join(" ") ||
+      body?.message ||
+      "",
+  );
+
+/**
+ * POST bm-coupons/v1/preflight: checks the rules known before a cart exists
+ * (exists, active, valid for this purchase kind, dates). It never applies a
+ * discount; /apply-coupon on the prepared cart stays the final check.
+ * Returns { ok, message } or { ok: false, error }.
+ */
+export const preflightCoupon = async (code, purchaseKind) => {
+  try {
+    const { data: body } = await axiosInstance.post(couponPreflightUrl(), {
+      coupon_code: code,
+      purchase_kind: purchaseKind,
+    });
+    if (body?.status === true) {
+      return { ok: true, message: decodeHtml(body?.message || "") };
+    }
+    return {
+      ok: false,
+      error: firstError(body) || __("Failed to apply coupon"),
+    };
+  } catch (error) {
+    const body = error?.response?.data ?? error?.data;
+    return {
+      ok: false,
+      error: firstError(body) || __("Failed to apply coupon"),
+    };
+  }
+};

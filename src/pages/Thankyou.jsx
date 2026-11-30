@@ -5,6 +5,7 @@ import "primereact/resources/themes/saga-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
 import axiosInstance from "../Utils/Interceptor";
+import { trackMarketingPurchase } from "../Utils/marketing";
 import moment from "moment";
 import { decodeHtml } from "../Utils/Functions";
 import { useReactToPrint } from "react-to-print";
@@ -123,10 +124,12 @@ export default function Thankyou() {
     dispatch(setLoading(true));
     const { data } = await axiosInstance.post(`/thankyou`, {
       booking_key: bookingkey,
+      marketing: true,
     });
     if (data && data.status == 200) {
       setBookingData(data?.data);
       dispatch(setLoading(false));
+      trackMarketingPurchase(data?.data?.marketing);
     }
   };
 

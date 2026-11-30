@@ -125,6 +125,10 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
       },
     );
     if (data && data.status == 200) {
+      // The Extras page reloads on this cart change (or opens next): show the
+      // extras still in the order at their quantities, not all at 0. Set before
+      // setCart so the reload already sees it.
+      if (type === "extra") dispatch(setEditingExtras(true));
       dispatch(
         setCart({
           ...cartWithoutCoupons(cart),
@@ -238,8 +242,10 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
                     <div className="fx-serviceitem">
                       <div className="itemname">
                         {ct.name}{" "}
-                        {!gift &&
-                          !ct.bundle_id &&
+                        {/* Shown for gift / Open Date purchases too, so the
+                            line price isn't read as a unit price. */}
+                        {!ct.bundle_id &&
+                          Number(ct.capacity) > 0 &&
                           sprintf(__("X %s"), ct.capacity)}
                         {cart?.service_option_details?.name && (
                           <>( {cart.service_option_details.name} )</>
@@ -361,7 +367,8 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
                     <div className="fx-serviceitem" key={"ct-" + ckey}>
                       <div className="itemname">
                         {ct.name}{" "}
-                        {!gift && sprintf(__("X %s"), ct.capacity)}
+                        {Number(ct.capacity) > 0 &&
+                          sprintf(__("X %s"), ct.capacity)}
                         <br />
                         <div className="time">{ct.slot}</div>
                         <span onClick={() => edititem(ct.id, "extra")}>

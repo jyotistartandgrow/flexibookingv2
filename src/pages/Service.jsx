@@ -122,6 +122,9 @@ export default function Service(props) {
   const [bundleSelectedSlots, setBundleSelectedSlots] = useState([]);
   const [bundleSlotTabs, setBundleSlotTabs] = useState({});
   const [bundleQuantity, setBundleQuantity] = useState(1);
+  // A gift bundle's quantity comes from the gift stepper (limited to Core's
+  // gift_quantity_rules); bundleQuantity is the scheduled-bundle quantity.
+  const orderBundleQuantity = gift ? giftQuantity : bundleQuantity;
   const [bundleScheduleLoading, setBundleScheduleLoading] = useState(false);
   const [expandedBundlePosition, setExpandedBundlePosition] = useState(null);
   const [selectedSlotContext, setSelectedSlotContext] = useState({
@@ -1640,7 +1643,7 @@ export default function Service(props) {
             availableSlot?.slot_label === selectedComponentSlot?.slot_label,
         );
         const componentQuantity =
-          (Number(component?.quantity) || 0) * bundleQuantity;
+          (Number(component?.quantity) || 0) * orderBundleQuantity;
         const slotUnitPrice =
           pricedComponent?.item_price ??
           selectedAvailableSlot?.slot_price ??
@@ -1700,8 +1703,8 @@ export default function Service(props) {
         total: data?.data?.service_total,
         total_formatted: data?.data?.service_total,
         slot: "",
-        capacity: data?.data?.service_capacity || bundleQuantity,
-        bundle_quantity: bundleQuantity,
+        capacity: data?.data?.service_capacity || orderBundleQuantity,
+        bundle_quantity: orderBundleQuantity,
         bundle_id: bundleId,
         selected_component_slots: selectedBundleComponentSlots,
         bundle_components: cartBundleComponents,
@@ -1888,7 +1891,7 @@ export default function Service(props) {
       service_id: serviceid,
       date: moment(date).format("YYYY-MM-DD"),
       total_service_booking:
-        bundleId > 0 ? bundleQuantity : gift ? giftQuantity : book,
+        bundleId > 0 ? orderBundleQuantity : gift ? giftQuantity : book,
       time_slot: slot,
       extra_svc_ids: [],
       extra_types: null,
@@ -2040,9 +2043,51 @@ export default function Service(props) {
       Boolean(bundleParticipants.error) ||
       (bundleParticipants.required && !bundleParticipants.valid));
 
+  // Gift quantities Core accepts for this product (service-details
+  // gift_quantity_rules). Empty = rules unknown: fall back to any quantity ≥ 1.
+  const giftAllowedQuantities = [
+    ...new Set(
+      (productDetails?.gift_quantity_rules?.allowed_quantities || [])
+        .map(Number)
+        .filter((quantity) => Number.isInteger(quantity) && quantity > 0),
+    ),
+  ].sort((a, b) => a - b);
+  const giftAllowedKey = giftAllowedQuantities.join(",");
+  const giftDefaultQuantity = Number(
+    productDetails?.gift_quantity_rules?.default_quantity,
+  );
+  const giftMinQuantity = giftAllowedQuantities[0] ?? 1;
+  const giftMaxQuantity = giftAllowedQuantities.length
+    ? giftAllowedQuantities[giftAllowedQuantities.length - 1]
+    : Infinity;
+
+  // Start on an allowed quantity whenever a product's rules load.
+  useEffect(() => {
+    const allowed = giftAllowedKey ? giftAllowedKey.split(",").map(Number) : [];
+    if (allowed.length === 0) return;
+    setGiftQuantity((quantity) =>
+      allowed.includes(Number(quantity))
+        ? quantity
+        : allowed.includes(giftDefaultQuantity)
+          ? giftDefaultQuantity
+          : allowed[0],
+    );
+    // productDetails: the quantity resets to 1 on every product load.
+  }, [giftAllowedKey, giftDefaultQuantity, productDetails]);
+
   const updateGiftQuantity = (type) => {
     setGiftQuantity((prev) => {
       const current = Number(prev) || 1;
+      // Step to the next/previous allowed quantity (they may not be 1 apart).
+      if (giftAllowedQuantities.length > 0) {
+        if (type === "minus") {
+          const lower = giftAllowedQuantities.filter((q) => q < current);
+          return lower.length ? lower[lower.length - 1] : giftMinQuantity;
+        }
+        return (
+          giftAllowedQuantities.find((q) => q > current) ?? giftMaxQuantity
+        );
+      }
       if (type === "minus") {
         return Math.max(1, current - 1);
       }
@@ -2605,19 +2650,26 @@ export default function Service(props) {
                                 <button
                                   type="button"
                                   className="decrement"
+                                  disabled={giftQuantity <= giftMinQuantity}
                                   onClick={() => updateGiftQuantity("minus")}
                                 >
                                   -
                                 </button>
                                 <input
                                   type="number"
-                                  min={1}
+                                  min={giftMinQuantity}
+                                  max={
+                                    Number.isFinite(giftMaxQuantity)
+                                      ? giftMaxQuantity
+                                      : undefined
+                                  }
                                   value={giftQuantity}
                                   readOnly
                                 />
                                 <button
                                   type="button"
                                   className="increment"
+                                  disabled={giftQuantity >= giftMaxQuantity}
                                   onClick={() => updateGiftQuantity("add")}
                                 >
                                   +

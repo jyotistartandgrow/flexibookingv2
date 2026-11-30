@@ -9,14 +9,21 @@ import {
   setLoading,
 } from "../store/step1Slice";
 import { setCart } from "../store/step2Slice";
-import { applyCouponToBooking } from "../Utils/coupons";
+import {
+  applyCouponToBooking,
+  preflightCoupon,
+  purchaseKindFor,
+} from "../Utils/coupons";
 import { toPlainText } from "../Utils/Functions";
 import { __, sprintf } from "../i18n";
 
 /**
  * bookingKey given (checkout page): Apply calls /apply-coupon right away and
- * updates the order details. Without it (date screen): coupons are saved and
- * applied on the payment step.
+ * updates the order details; the coupon shows "Applied".
+ * Without it (date screen, no cart yet): Apply calls the coupon preflight for
+ * this purchase kind (open date / gift / date-specific). A rejected coupon is
+ * not kept; a passing one shows "Checked" and is applied to the real cart on
+ * the payment step (/apply-coupon), which is the final check.
  */
 export default function CouponSection({ bookingKey = null }) {
   const dispatch = useDispatch();
@@ -26,6 +33,15 @@ export default function CouponSection({ bookingKey = null }) {
   const [isVisibleGift, setIsVisibleGift] = useState(false);
   const [fields, setFields] = useState([{ code: "", applied: false }]);
   const couponcode = useSelector((state) => state.step1.couponcode);
+  const gift = useSelector((state) => state.step1.gift);
+  const openDatePurchase = useSelector((state) => state.step1.opendatepurchase);
+  const purchaseKind = purchaseKindFor(gift, openDatePurchase);
+  // Kept coupons: applied to the cart, or (date screen) passed the preflight.
+  const isKept = (f) => f.applied || f.checked;
+  const keptCodes = (list) =>
+    list
+      .filter((f) => isKept(f) && f.code.trim() !== "")
+      .map((f) => f.code.trim());
 
   // Coupons the store still counts as applied for this screen.
   const appliedCount = bookingKey
@@ -41,12 +57,26 @@ export default function CouponSection({ bookingKey = null }) {
   useEffect(() => {
     if (prevAppliedCount.current > 0 && appliedCount === 0) {
       setFields((prev) => {
-        const kept = prev.filter((f) => !f.applied);
+        const kept = prev.filter((f) => !isKept(f));
         return kept.length > 0 ? kept : [{ code: "", applied: false }];
       });
     }
     prevAppliedCount.current = appliedCount;
   }, [appliedCount]);
+
+  // A preflight result only holds for the purchase kind it was checked for.
+  // If the flow switches (e.g. to the Gift tab), check the coupons again.
+  const checkedForKind = useRef(purchaseKind);
+  useEffect(() => {
+    if (bookingKey || checkedForKind.current === purchaseKind) return;
+    checkedForKind.current = purchaseKind;
+    setFields((prev) => {
+      if (!prev.some((f) => f.checked)) return prev;
+      const kept = prev.filter((f) => !f.checked);
+      return kept.length > 0 ? kept : [{ code: "", applied: false }];
+    });
+    dispatch(setCouponlist([]));
+  }, [purchaseKind, bookingKey, dispatch]);
 
   const addmoreCoupon = () => {
     setFields([...fields, { code: "", applied: false }]);
@@ -55,11 +85,7 @@ export default function CouponSection({ bookingKey = null }) {
   const removeCoupon = (key) => {
     const updated = fields.filter((_, i) => i !== key);
     setFields(updated);
-    // compute valid coupons - only include actually applied coupons
-    const validCoupons = updated
-      .filter((f) => f.applied && f.code.trim() !== "")
-      .map((f) => f.code.trim());
-    dispatch(setCouponlist(validCoupons));
+    dispatch(setCouponlist(keptCodes(updated)));
   };
 
   const applycoupon = async (key) => {
@@ -124,31 +150,40 @@ export default function CouponSection({ bookingKey = null }) {
       return;
     }
 
-    Swal.fire({
-      toast: true,
-      position: "top-end",
-      showConfirmButton: false,
-      timer: 3000,
-      icon: "info",
-      title: __("Once you proceed to payment, the discount will be applied."),
-    });
-
-    // Mark this coupon as applied
-    setFields((prev) => {
-      const updated = prev.map((item, i) =>
-        i === key ? { ...item, applied: true } : item,
-      );
-
-      // compute valid coupons - only include actually applied coupons
-      const validCoupons = updated
-        .filter((f) => f.applied && f.code.trim() !== "")
-        .map((f) => f.code.trim());
-
-      // dispatch inside the setter
-      dispatch(setCouponlist(validCoupons));
-
-      return updated;
-    });
+    // Date screen: no cart yet. Check the coupon for this purchase kind
+    // before keeping it; it isn't "Applied" until the cart accepts it.
+    const code = fields[key].code.trim();
+    dispatch(setLoading(true));
+    try {
+      const result = await preflightCoupon(code, purchaseKind);
+      if (!result.ok) {
+        Swal.fire({
+          iconHtml: `<img class="fx-coupon-close-icon" src="${closeicon}">`,
+          titleText: toPlainText(sprintf(__("%s Coupon Error"), code)),
+          text: result.error,
+          customClass: { popup: "fx-coupon-box-popup" },
+        });
+        return;
+      }
+      checkedForKind.current = purchaseKind;
+      setFields((prev) => {
+        const updated = prev.map((item, i) =>
+          i === key ? { ...item, checked: true } : item,
+        );
+        dispatch(setCouponlist(keptCodes(updated)));
+        return updated;
+      });
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+        icon: "info",
+        title: __("Once you proceed to payment, the discount will be applied."),
+      });
+    } finally {
+      dispatch(setLoading(false));
+    }
   };
 
   return (
@@ -175,7 +210,7 @@ export default function CouponSection({ bookingKey = null }) {
                     placeholder={__("Enter your coupon code")}
                     value={field.code}
                     onChange={(e) => {
-                      if (!field.applied) {
+                      if (!isKept(field)) {
                         const newFields = [...fields];
                         newFields[index] = {
                           ...newFields[index],
@@ -184,10 +219,10 @@ export default function CouponSection({ bookingKey = null }) {
                         setFields(newFields);
                       }
                     }}
-                    disabled={field.applied}
-                    className={field.applied ? "fx-coupon-applied" : ""}
+                    disabled={isKept(field)}
+                    className={isKept(field) ? "fx-coupon-applied" : ""}
                   />
-                  {!field.applied && (
+                  {!isKept(field) && (
                     <button
                       className="fx-apply-btn"
                       onClick={() => applycoupon(index)}
@@ -198,6 +233,12 @@ export default function CouponSection({ bookingKey = null }) {
                   {field.applied && (
                     <button className="fx-apply-btn fx-applied-btn">
                       {__("Applied")} <img src={iconapplied} />
+                    </button>
+                  )}
+                  {/* Passed the preflight; applied to the cart at payment. */}
+                  {!field.applied && field.checked && (
+                    <button className="fx-apply-btn fx-applied-btn">
+                      {__("Checked")} <img src={iconapplied} />
                     </button>
                   )}
                 </div>

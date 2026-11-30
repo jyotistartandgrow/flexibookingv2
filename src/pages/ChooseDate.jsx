@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
+import { useLocation } from "react-router-dom";
 import moment from "moment";
 import PhoneInput from "react-phone-input-2";
 import "react-phone-input-2/lib/style.css";
@@ -62,6 +63,11 @@ export default function ChooseDate(props) {
   const receiverInfo = useSelector((state) => state.step1.receiverInfo);
   const stripe_key = useSelector((state) => state.step1.stripe_key);
   const [isVisible, setIsVisible] = useState(gift ? "gift" : "booking");
+  // react_sgbm_starting_gift starts at "/?type=gift"; react_sgbm_starting_date
+  // at "/". The date flow is booking only: no Gift tab.
+  const location = useLocation();
+  const isGiftShortcode =
+    new URLSearchParams(location.search).get("type") === "gift";
   const [disabledDates, setDisabledDates] = useState([]);
   const [responsearr, setResponsear] = useState([]);
   const [month, setMonth] = useState(moment().format("YYYY-MM"));
@@ -99,6 +105,15 @@ export default function ChooseDate(props) {
       getserviceavailabilitycalendar(month, { autoSelect: true });
     }
   };
+
+  // Date flow: never stay in gift mode (e.g. a saved session from before the
+  // Gift tab was removed, or a ?type=gift page URL picked up by Steps).
+  useEffect(() => {
+    if (isGiftShortcode || !gift) return;
+    if (isVisible === "gift") handleFlowSwitch("booking");
+    else dispatch(setGift(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGiftShortcode, gift]);
 
   // A different date invalidates everything booked after the date step
   // (cart, booking key, checkout session), so drop it.
@@ -365,26 +380,30 @@ export default function ChooseDate(props) {
         </h1>
       )}
       <div id="fx-tab_nav">
-        <ul>
-          <li>
-            <a
-              href="#/"
-              className={isVisible == "booking" ? "selected" : ""}
-              onClick={() => handleFlowSwitch("booking")}
-            >
-              {__("Booking")}
-            </a>
-          </li>
-          <li>
-            <a
-              href="#/"
-              className={isVisible == "gift" ? "selected" : ""}
-              onClick={() => handleFlowSwitch("gift")}
-            >
-              {__("Gift")}
-            </a>
-          </li>
-        </ul>
+        {/* Booking / Gift tabs only in the gift shortcode; the date flow is
+            booking only, so it has no tab bar. */}
+        {isGiftShortcode && (
+          <ul>
+            <li>
+              <a
+                href="#/"
+                className={isVisible == "booking" ? "selected" : ""}
+                onClick={() => handleFlowSwitch("booking")}
+              >
+                {__("Booking")}
+              </a>
+            </li>
+            <li>
+              <a
+                href="#/"
+                className={isVisible == "gift" ? "selected" : ""}
+                onClick={() => handleFlowSwitch("gift")}
+              >
+                {__("Gift")}
+              </a>
+            </li>
+          </ul>
+        )}
 
         <div
           className={
@@ -499,7 +518,9 @@ export default function ChooseDate(props) {
                 />
                 <i className="pi pi-envelope"></i>
                 {errorlist.email && (
-                  <span className="fx-errortext">{__("Enter Valid Email")}</span>
+                  <span className="fx-errortext">
+                    {__("Enter Valid Email")}
+                  </span>
                 )}
               </div>
               <div className="fx-input-wrapper">
@@ -547,7 +568,9 @@ export default function ChooseDate(props) {
                   />
                   {errorlist.phoneNumber && (
                     <span className="fx-errortext">
-                      {__("Enter a valid phone number for the selected country")}
+                      {__(
+                        "Enter a valid phone number for the selected country",
+                      )}
                     </span>
                   )}
                 </div>
