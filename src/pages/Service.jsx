@@ -2547,12 +2547,13 @@ export default function Service(props) {
                     <div
                       className={
                         gift
-                          ? "fx-rightpopup-middle fx-rightpopup"
+                          ? "fx-rightpopup-middle fx-rightpopup fx-gift-details-box"
                           : "fx-rightpopup"
                       }
                     >
                       <div className="fx-right-box-detsila">
                         {gift && (
+                          <>
                           <div className="fx-center-content">
                             <h4>{productDetails.service_title}</h4>
                             <a
@@ -2586,33 +2587,9 @@ export default function Service(props) {
                                   </span>
                                 )}
                             </p>
-
-                            <div className="fx-common">
-                              {/* <h5>Quantity</h5> */}
-                              <div className="fx-quantitybox">
-                                <button
-                                  type="button"
-                                  className="decrement"
-                                  onClick={() => updateGiftQuantity("minus")}
-                                >
-                                  -
-                                </button>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  value={giftQuantity}
-                                  readOnly
-                                />
-                                <button
-                                  type="button"
-                                  className="increment"
-                                  onClick={() => updateGiftQuantity("add")}
-                                >
-                                  +
-                                </button>
-                              </div>
-                            </div>
                           </div>
+                            
+                            </>
                         )}
 
                         {!gift && (
@@ -2877,6 +2854,32 @@ export default function Service(props) {
                           </>
                         )}
                       </div>
+
+                       <div className="fx-common fx-gift-quantity-box">
+                              {/* <h5>Quantity</h5> */}
+                              <div className="fx-quantitybox">
+                                <button
+                                  type="button"
+                                  className="decrement"
+                                  onClick={() => updateGiftQuantity("minus")}
+                                >
+                                  -
+                                </button>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={giftQuantity}
+                                  readOnly
+                                />
+                                <button
+                                  type="button"
+                                  className="increment"
+                                  onClick={() => updateGiftQuantity("add")}
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
 
                       {bundleId > 0 && !gift && (
                         <div className="fx-popup-rightslot-continuebtn">

@@ -280,6 +280,18 @@ svg.p-icon.p-datepicker-prev-icon {
   .fx-booking .fx-rightpopup-middle .fx-center-content {
     justify-content: flex-start;
   }
+
+  .fx-gift-details-box.fx-rightpopup-middle.fx-rightpopup .continuebtn{
+    width: 93%;
+  }
+}
+
+
+
+.fx-rightpopup-middle.fx-rightpopup .fx-common.fx-gift-quantity-box {
+    width: 100%;
+    display: inline-block;
+    margin-bottom: 10px;
 }
 
 .fx-skeleton-row {
@@ -996,9 +1008,10 @@ div.fx-booking input.btn-primary[type="submit"]:focus-visible {
 }
 
 .fx-right-box-detsila {
-  height: 498px;
-  overflow-y: auto;
-  overflow-x: hidden;
+  height: 446px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin-bottom: 20px;
 }
 
 .fx-category-pills-bar .fx-tag-arrow {

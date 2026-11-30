@@ -116,9 +116,7 @@ h2 {
 }
 .fx-booking .fx-rightpopup-middle .fx-center-content {
   display: flex;
-  height: 90%;
-  flex-direction: column;
-  justify-content: center;
+    flex-direction: column;
 }
 .fx-booking .fx-popup .fx-rightpopup h4 {
   font-size: var(--main-headingsize);
@@ -383,7 +381,7 @@ h2 {
 
 .fx-booking .fx-popup .fx-quantitybox {
   width: auto;
-  float: right;
+  // float: right;
   justify-content: center;
   align-items: center;
   display: flex;
@@ -618,8 +616,7 @@ h2 {
     left: 3%;
   }
   .fx-rightpopup .fx-right-box-detsila{
-    height: auto;
-    padding-bottom: 47px;
+    height: 76%;
   }
 }
 @media (min-width: 768px) and (max-width: 1200px) {
