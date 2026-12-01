@@ -2617,7 +2617,7 @@ export default function Service(props) {
                           : "fx-rightpopup"
                       }
                     >
-                      <div className="fx-right-box-detsila">
+                      <div className={gift ? "fx-right-box-detsila" : "fx-right-box-detsila fx-right-box-date-calendar-details"}>
                         {gift && (
                           <>
                             <div className="fx-center-content">
