@@ -52,6 +52,7 @@ import {
 } from "../Utils/participants";
 import { useParticipantQuote } from "../Utils/participantQuote";
 import { __, sprintf } from "../i18n";
+import { serviceIdsQuery } from "../Utils/serviceIds";
 
 export default function Service(props) {
   const dispatch = useDispatch();
@@ -155,11 +156,29 @@ export default function Service(props) {
     !gift &&
     bundleId === 0 &&
     virtualServiceId === 0;
+  // Places on the selected date according to its own slots (date_slots).
+  const selectedDaySlots = dateslot.find(
+    (slotItem) => slotItem?.date === moment(date).format("YYYY-MM-DD"),
+  )?.slots;
+  const selectedDayHasPlaces =
+    Number(selectedDaySlots?.total_capacity_left) > 0 ||
+    [
+      ...(Array.isArray(selectedDaySlots?.time_slots)
+        ? selectedDaySlots.time_slots
+        : []),
+      selectedDaySlots?.single_time_slot,
+    ].some(
+      (slotItem) =>
+        slotItem?.slot_type === "active" && Number(slotItem?.capacity_left) > 0,
+    );
+  // svc_total_cap_left 0 blocks the popup only when the date's slots agree;
+  // older backends read a legacy counter that could be 0 while slots had places.
   const hasNoServiceCapacity =
     detailCapacity !== null &&
     detailCapacity !== undefined &&
     String(detailCapacity).trim() !== "" &&
-    Number(detailCapacity) === 0;
+    Number(detailCapacity) === 0 &&
+    !selectedDayHasPlaces;
   const isPopupBookingDisabled =
     !gift &&
     (detailsPending ||
@@ -522,18 +541,10 @@ export default function Service(props) {
     setLoadingske(true);
     let allService = gift ? true : false;
     allService = all ? true : allService;
-    // data-service-ids="1,2,3" limits the list to those services. The API
-    // rejects anything but positive IDs, so drop blanks/invalid entries.
-    const serviceIdsFilter = (
-      Array.isArray(props.serviceIds) ? props.serviceIds : []
-    )
-      .map((id) => String(id).trim())
-      .filter((id) => /^[1-9][0-9]*$/.test(id))
-      .join(",");
     const { data } = await axiosInstance(
       `/services?date=${moment(selectedDate).format(
         "YYYY-MM-DD",
-      )}&category=${category}&all=${allService}&gift=${gift ? true : false}${serviceIdsFilter ? `&service_id=${serviceIdsFilter}` : ""}`,
+      )}&category=${category}&all=${allService}&gift=${gift ? true : false}${serviceIdsQuery(props.serviceIds)}`,
       {
         method: "get",
       },
@@ -2915,38 +2926,40 @@ export default function Service(props) {
                         )}
                       </div>
 
-                      <div className="fx-common  fx-gift-quantity-box">
-                        {/* <h5>Quantity</h5> */}
-                        <div className="fx-quantitybox">
-                          <button
-                            type="button"
-                            className="decrement"
-                            disabled={giftQuantity <= giftMinQuantity}
-                            onClick={() => updateGiftQuantity("minus")}
-                          >
-                            -
-                          </button>
-                          <input
-                            type="number"
-                            min={giftMinQuantity}
-                            max={
-                              Number.isFinite(giftMaxQuantity)
-                                ? giftMaxQuantity
-                                : undefined
-                            }
-                            value={giftQuantity}
-                            readOnly
-                          />
-                          <button
-                            type="button"
-                            className="increment"
-                            disabled={giftQuantity >= giftMaxQuantity}
-                            onClick={() => updateGiftQuantity("add")}
-                          >
-                            +
-                          </button>
+                      {gift && (
+                        <div className="fx-common  fx-gift-quantity-box">
+                          {/* <h5>Quantity</h5> */}
+                          <div className="fx-quantitybox">
+                            <button
+                              type="button"
+                              className="decrement"
+                              disabled={giftQuantity <= giftMinQuantity}
+                              onClick={() => updateGiftQuantity("minus")}
+                            >
+                              -
+                            </button>
+                            <input
+                              type="number"
+                              min={giftMinQuantity}
+                              max={
+                                Number.isFinite(giftMaxQuantity)
+                                  ? giftMaxQuantity
+                                  : undefined
+                              }
+                              value={giftQuantity}
+                              readOnly
+                            />
+                            <button
+                              type="button"
+                              className="increment"
+                              disabled={giftQuantity >= giftMaxQuantity}
+                              onClick={() => updateGiftQuantity("add")}
+                            >
+                              +
+                            </button>
+                          </div>
                         </div>
-                      </div>
+                      )}
 
                       {bundleId > 0 && !gift && (
                         <div className="fx-popup-rightslot-continuebtn">

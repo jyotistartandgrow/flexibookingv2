@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { useLocation } from "react-router-dom";
 import moment from "moment";
@@ -37,6 +37,7 @@ import CalendarPage from "./CalendarPage";
 import { useRegionalPreferences } from "../Utils/regionalPreferences";
 import CouponSection from "./CouponSection";
 import { __, sprintf } from "../i18n";
+import { serviceIdsQuery } from "../Utils/serviceIds";
 
 const DATE_FORMAT = "YYYY-MM-DD";
 const toDateString = (value) =>
@@ -71,6 +72,11 @@ export default function ChooseDate(props) {
   const [disabledDates, setDisabledDates] = useState([]);
   const [responsearr, setResponsear] = useState([]);
   const [month, setMonth] = useState(moment().format("YYYY-MM"));
+  // Latest values for the async calendar loader (its closure can be stale).
+  const latestRef = useRef({});
+  latestRef.current = { date, step, gift };
+  // How many months ahead we've moved looking for the first bookable date.
+  const monthsSearchedRef = useRef(0);
   const [errorlist, setErrorlist] = useState({});
   // Phone country comes from /settings regional_preferences; the field
   // reports its dial code on mount (used for validation on blur / submit).
@@ -241,7 +247,7 @@ export default function ChooseDate(props) {
     dispatch(setLoading(true));
     try {
       const { data } = await axiosInstance(
-        `/availability?date=${toDateString(date)}`,
+        `/availability?date=${toDateString(date)}${serviceIdsQuery(props.serviceIds)}`,
         {
           method: "get",
         },
@@ -312,7 +318,7 @@ export default function ChooseDate(props) {
     try {
       /* Service availability calendar */
       const { data: dataa } = await axiosInstance(
-        `/service-availability-calendar?month=${monthYear}`,
+        `/service-availability-calendar?month=${monthYear}${serviceIdsQuery(props.serviceIds)}`,
         {
           method: "get",
         },
@@ -320,20 +326,58 @@ export default function ChooseDate(props) {
 
       const days = Array.isArray(dataa?.data) ? dataa.data : [];
       setResponsear(days);
-      const datedarr = [];
-      let firstBookable = null;
-      days.forEach((dateItem) => {
-        // moment parses "YYYY-MM-DD" as local midnight; new Date() would use
-        // UTC and shift the day for users west of UTC.
-        if (dateItem.is_bookable === false) {
-          datedarr.push(moment(dateItem.date).toDate());
-        } else if (!firstBookable) {
-          firstBookable = toDateString(dateItem.date);
+      // moment parses "YYYY-MM-DD" as local midnight; new Date() would use
+      // UTC and shift the day for users west of UTC.
+      setDisabledDates(
+        days
+          .filter((dateItem) => dateItem.is_bookable === false)
+          .map((dateItem) => moment(dateItem.date).toDate()),
+      );
+
+      // First bookable date: today or later, not marked unbookable and not
+      // reporting zero services. Today is used while it still has services;
+      // otherwise the next day that does.
+      const today = moment().format(DATE_FORMAT);
+      const isBookableDay = (dateItem) =>
+        dateItem?.is_bookable !== false &&
+        !(
+          dateItem?.total_service !== undefined &&
+          Number(dateItem.total_service) <= 0
+        ) &&
+        toDateString(dateItem?.date) >= today;
+      const firstBookable = toDateString(days.find(isBookableDay)?.date);
+
+      // On the date step, also replace a saved date (earlier visit, reload)
+      // that is now in the past or no longer bookable.
+      const {
+        date: current,
+        step: currentStep,
+        gift: isGift,
+      } = latestRef.current;
+      const selected = toDateString(current);
+      const selectedDay = days.find(
+        (dateItem) => toDateString(dateItem?.date) === selected,
+      );
+      const selectedStale =
+        Boolean(selected) &&
+        !isGift &&
+        currentStep === "datestep" &&
+        (selected < today || (selectedDay && !isBookableDay(selectedDay)));
+
+      if (autoSelect || selectedStale) {
+        if (firstBookable) {
+          monthsSearchedRef.current = 0;
+          dispatch(setDate(firstBookable));
+        } else if (monthsSearchedRef.current < 12) {
+          // Nothing bookable this month: look at the next one.
+          monthsSearchedRef.current += 1;
+          dispatch(setDate(""));
+          setMonth(
+            moment(`${monthYear}-01`, DATE_FORMAT)
+              .add(1, "month")
+              .format("YYYY-MM"),
+          );
         }
-      });
-      setDisabledDates(datedarr);
-      if (autoSelect && firstBookable) {
-        dispatch(setDate(firstBookable));
       }
     } catch (error) {
       console.error("Unable to load the availability calendar.", error);
