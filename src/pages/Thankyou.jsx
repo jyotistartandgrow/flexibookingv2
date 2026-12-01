@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import logo from "../assets/logo.png";
+import logo from "../assets/logo.webp";
 import { useDispatch, useSelector } from "react-redux";
 import "primereact/resources/themes/saga-blue/theme.css";
 import "primereact/resources/primereact.min.css";
@@ -236,13 +236,14 @@ export default function Thankyou() {
       </div>
       <div className={`fx-booking fx-container ${getLanguageClass()}`}>
         <div className="fx-confirmation-wrapper">
-          <img
+          
+          <div className="fx-confirm-left">
+            <div className="fx-voucher-icon">
+              <img
             src={logo}
             className="fx-thanku-logo"
             onClick={() => (window.location.href = "/")}
           />
-          <div className="fx-confirm-left">
-            <div className="fx-voucher-icon">
               <i className="pi pi-file-pdf"></i>
               <span>{__("Voucher")}</span>
             </div>

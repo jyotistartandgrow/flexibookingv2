@@ -1359,3 +1359,15 @@ div.fx-booking input.btn-primary[type="submit"]:focus-visible {
   line-height: 1.4;
   color: #718096;
 }
+
+
+.fx-right-box-detsila.fx-right-box-date-calendar-details{
+  height: 488px;
+    margin-bottom: 8px;
+}
+
+@media (max-width: 768px) {
+.fx-right-box-detsila.fx-right-box-date-calendar-details{
+  height: 83%;
+}
+}
