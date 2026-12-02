@@ -1528,14 +1528,28 @@ export default function Service(props) {
       const encodedComponentSlots = encodeURIComponent(
         JSON.stringify(selectedBundleComponentSlots),
       );
-      const { data } = await axiosInstance(
-        `/price-format?service_id=${productDetails.id}&capacity=${bundleQuantity}&date=${moment(
-          date,
-        ).format(
-          "YYYY-MM-DD",
-        )}&extra_id=null&extra_capacity=0&extra_types=&is_bundle=true&bundle_id=${bundleId}&service_option_id=${selectedServiceOptionId}&selected_component_slots=${encodedComponentSlots}&gift=${gift ? true : false}`,
-        { method: "get" },
-      );
+      let data;
+      try {
+        ({ data } = await axiosInstance(
+          `/price-format?service_id=${productDetails.id}&capacity=${bundleQuantity}&date=${moment(
+            date,
+          ).format(
+            "YYYY-MM-DD",
+          )}&extra_id=null&extra_capacity=0&extra_types=&is_bundle=true&bundle_id=${bundleId}&service_option_id=${selectedServiceOptionId}&selected_component_slots=${encodedComponentSlots}&gift=${gift ? true : false}`,
+          { method: "get" },
+        ));
+      } catch (error) {
+        // Shown by the shared error handler: the server's message, else the
+        // bundle-specific one (instead of the generic "Failed to fetch extras").
+        throw {
+          data: {
+            message:
+              error?.data?.message ||
+              error?.response?.data?.message ||
+              __("Unable to calculate the bundle price"),
+          },
+        };
+      }
       cartupdate(data);
       dispatch(setTimeslot(""));
       dispatch(setCapacity(bundleQuantity));
