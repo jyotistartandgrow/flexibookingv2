@@ -87,6 +87,10 @@ export default function Extra(props) {
   const capacity = useSelector((state) => state.step2.capacity);
   const slot = useSelector((state) => state.step2.slot);
   const cart = useSelector((state) => state.step2.cart);
+  // Latest cart for the extras-step setup effect, which must not re-run when
+  // the cart's prices change (that reset every quantity to 0 mid-step).
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
   const gift = useSelector((state) => state.step1.gift);
   const openDatePurchase = useSelector((state) => state.step1.opendatepurchase);
 
@@ -170,6 +174,7 @@ export default function Extra(props) {
 
   useEffect(() => {
     if (step !== "extrastep") return;
+    const cart = cartRef.current;
     // Every extra starts at 0. Pre-filling from an earlier selection showed a
     // quantity (e.g. 1 on the first extra) that was then kept even on Skip.
     // Exception: the user clicked edit on an extra in the order summary. Then
@@ -306,7 +311,6 @@ export default function Extra(props) {
     gift,
     openDatePurchase,
     step,
-    cart,
     selectedServiceOptionId,
     selectedBundleId,
     selectedVirtualServiceId,
@@ -403,12 +407,20 @@ export default function Extra(props) {
 
   // Prices the booking with the given extras ([] = none) and puts them in the
   // order summary. Returns the extras as the comma lists /addtocart takes.
-  const priceCartWithExtras = async (selectedExtras) => {
-    const extraIdStr = selectedExtras.map((item) => item.id).join(",");
-    const capacityArr = selectedExtras.map((item) => item.quantity);
-    const extraTypeStr = selectedExtras
+  const getExtraParams = (selectedExtras) => ({
+    extraIdStr: selectedExtras.map((item) => item.id).join(","),
+    capacityStr: selectedExtras.map((item) => item.quantity).join(","),
+    extraTypeStr: selectedExtras
       .map((item) => item.product?.extra_type || "local")
-      .join(",");
+      .join(","),
+  });
+
+  // Prices the booking with these extras and shows them in the order summary.
+  // Called only after /addtocart accepted them.
+  const priceCartWithExtras = async (selectedExtras) => {
+    const { extraIdStr, capacityStr, extraTypeStr } =
+      getExtraParams(selectedExtras);
+    const capacityArr = capacityStr ? capacityStr.split(",") : [];
     const selectedComponentSlots =
       cart.service?.[0]?.selected_component_slots || [];
     const encodedComponentSlots = encodeURIComponent(
@@ -451,13 +463,12 @@ export default function Extra(props) {
         service_option_details: selectedServiceOptionDetails || null,
       }),
     );
-
-    return {
-      extraIdStr,
-      capacityStr: capacityArr.join(","),
-      extraTypeStr,
-    };
   };
+
+  const goToNextStep = () =>
+    dispatch(
+      setStep(gift && !openDatePurchase ? "customizestep" : "checkoutstep"),
+    );
 
   const bookextra = async () => {
     const selectedIds = Object.keys(quantities).filter(
@@ -481,11 +492,52 @@ export default function Extra(props) {
       quantity: quantities[id],
     }));
     const { extraIdStr, capacityStr, extraTypeStr } =
-      await priceCartWithExtras(selectedExtras);
-    addtocart(extraIdStr, capacityStr, extraTypeStr);
+      getExtraParams(selectedExtras);
+    // Add to cart first: if the server refuses the extras (e.g. two massages
+    // sharing one resource pool slot), nothing is added to the order summary
+    // and the chosen quantities stay so the visitor can adjust them.
+    if (!(await addtocart(extraIdStr, capacityStr, extraTypeStr))) return;
+    await updateSummaryAndContinue(selectedExtras);
   };
 
+  const updateSummaryAndContinue = async (selectedExtras) => {
+    try {
+      await priceCartWithExtras(selectedExtras);
+    } catch (error) {
+      // The booking itself succeeded; only the summary refresh failed.
+      console.error("Unable to update the order summary.", error);
+    } finally {
+      dispatch(setLoading(false));
+    }
+    goToNextStep();
+  };
+
+  // Returns true when the server accepted the booking (and its extras).
   const addtocart = async (extraIdParam, bookParam, extraTypesParam = null) => {
+    try {
+      return await addtocartRequest(extraIdParam, bookParam, extraTypesParam);
+    } catch (error) {
+      console.error("Unable to add to cart.", error);
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+        icon: "error",
+        titleText: toPlainText(
+          error?.data?.message || __("There is some error , please try again"),
+        ),
+      });
+      dispatch(setLoading(false));
+      return false;
+    }
+  };
+
+  const addtocartRequest = async (
+    extraIdParam,
+    bookParam,
+    extraTypesParam = null,
+  ) => {
     dispatch(setLoading(true));
     const { data } = await axiosInstance.post(`/addtocart`, {
       ...(!gift && cart.service?.[0]?.participant_guests?.length > 0
@@ -517,10 +569,7 @@ export default function Extra(props) {
       dispatch(setExtracapacity(bookParam));
       dispatch(setExtra(extraIdParam));
       dispatch(setBookingkey(data.data.booking_string));
-      dispatch(
-        setStep(gift && !openDatePurchase ? "customizestep" : "checkoutstep"),
-      );
-      dispatch(setLoading(false));
+      return true;
     } else {
       Swal.fire({
         toast: true,
@@ -533,17 +582,21 @@ export default function Extra(props) {
         ),
       });
       dispatch(setLoading(false));
+      return false;
     }
   };
 
   const skipextra = async () => {
+    if (!(await addtocart(null, 0))) return;
     setQuantities({});
     // Skip books no extras, so drop any left in the order summary (e.g. after
     // edit → Skip) and re-price it without them.
     if (Array.isArray(cart.extra) && cart.extra.length > 0) {
-      await priceCartWithExtras([]);
+      await updateSummaryAndContinue([]);
+    } else {
+      dispatch(setLoading(false));
+      goToNextStep();
     }
-    addtocart(null, 0);
   };
 
   return (

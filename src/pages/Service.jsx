@@ -1524,38 +1524,38 @@ export default function Service(props) {
       return;
     }
 
-    dispatch(setLoading(true));
-    try {
+    const priceSelection = async () => {
       const encodedComponentSlots = encodeURIComponent(
         JSON.stringify(selectedBundleComponentSlots),
       );
-      const { data } = await axiosInstance(
-        `/price-format?service_id=${productDetails.id}&capacity=${bundleQuantity}&date=${moment(
-          date,
-        ).format(
-          "YYYY-MM-DD",
-        )}&extra_id=null&extra_capacity=0&extra_types=&is_bundle=true&bundle_id=${bundleId}&service_option_id=${selectedServiceOptionId}&selected_component_slots=${encodedComponentSlots}&gift=${gift ? true : false}`,
-        { method: "get" },
-      );
+      let data;
+      try {
+        ({ data } = await axiosInstance(
+          `/price-format?service_id=${productDetails.id}&capacity=${bundleQuantity}&date=${moment(
+            date,
+          ).format(
+            "YYYY-MM-DD",
+          )}&extra_id=null&extra_capacity=0&extra_types=&is_bundle=true&bundle_id=${bundleId}&service_option_id=${selectedServiceOptionId}&selected_component_slots=${encodedComponentSlots}&gift=${gift ? true : false}`,
+          { method: "get" },
+        ));
+      } catch (error) {
+        // Shown by the shared error handler: the server's message, else the
+        // bundle-specific one (instead of the generic "Failed to fetch extras").
+        throw {
+          data: {
+            message:
+              error?.data?.message ||
+              error?.response?.data?.message ||
+              __("Unable to calculate the bundle price"),
+          },
+        };
+      }
       cartupdate(data);
       dispatch(setTimeslot(""));
       dispatch(setCapacity(bundleQuantity));
       dispatch(setService(serviceid));
-      setVisible(false);
-      hasExtra();
-    } catch (error) {
-      dispatch(setLoading(false));
-      Swal.fire({
-        toast: true,
-        position: "top-end",
-        showConfirmButton: false,
-        timer: 3000,
-        icon: "error",
-        title:
-          error?.response?.data?.message ||
-          __("Unable to calculate the bundle price"),
-      });
-    }
+    };
+    await hasExtra(priceSelection);
   };
 
   const bookserviceRequest = async () => {
@@ -1598,21 +1598,21 @@ export default function Service(props) {
       return;
     }
 
-    dispatch(setLoading(true));
-    const { data } = await axiosInstance(
-      `/price-format?service_id=${
-        productDetails.id
-      }&capacity=${book}&date=${moment(date).format("YYYY-MM-DD")}&time_slot=${encodeURIComponent(slot)}&extra_id=null&extra_capacity=0&extra_types=&is_bundle=${bundleId > 0 ? true : false}&bundle_id=${bundleId}&service_option_id=${selectedServiceOptionId}&selected_virtual_service_id=${virtualServiceId}&gift=${gift ? true : false}`,
-      {
-        method: "get",
-      },
-    );
-    cartupdate(data);
-    dispatch(setTimeslot(slot));
-    dispatch(setCapacity(book));
-    dispatch(setService(serviceid));
-    setVisible(false);
-    hasExtra();
+    const priceSelection = async () => {
+      const { data } = await axiosInstance(
+        `/price-format?service_id=${
+          productDetails.id
+        }&capacity=${book}&date=${moment(date).format("YYYY-MM-DD")}&time_slot=${encodeURIComponent(slot)}&extra_id=null&extra_capacity=0&extra_types=&is_bundle=${bundleId > 0 ? true : false}&bundle_id=${bundleId}&service_option_id=${selectedServiceOptionId}&selected_virtual_service_id=${virtualServiceId}&gift=${gift ? true : false}`,
+        {
+          method: "get",
+        },
+      );
+      cartupdate(data);
+      dispatch(setTimeslot(slot));
+      dispatch(setCapacity(book));
+      dispatch(setService(serviceid));
+    };
+    await hasExtra(priceSelection);
   };
 
   const cartupdate = (data) => {
@@ -1818,27 +1818,34 @@ export default function Service(props) {
       return;
     }
 
-    dispatch(setLoading(true));
-    const { data } = await axiosInstance(
-      `/price-format?service_id=${productDetails.id}&capacity=${giftQuantity}&date=${moment(
-        date,
-      ).format(
-        "YYYY-MM-DD",
-      )}&extra_id=null&extra_capacity=0&extra_types=&is_bundle=${bundleId > 0 ? true : false}&bundle_id=${bundleId}&service_option_id=${selectedServiceOptionId}&selected_virtual_service_id=${virtualServiceId}&gift=${gift ? true : false}`,
-      {
-        method: "get",
-      },
-    );
+    const priceSelection = async () => {
+      const { data } = await axiosInstance(
+        `/price-format?service_id=${productDetails.id}&capacity=${giftQuantity}&date=${moment(
+          date,
+        ).format(
+          "YYYY-MM-DD",
+        )}&extra_id=null&extra_capacity=0&extra_types=&is_bundle=${bundleId > 0 ? true : false}&bundle_id=${bundleId}&service_option_id=${selectedServiceOptionId}&selected_virtual_service_id=${virtualServiceId}&gift=${gift ? true : false}`,
+        {
+          method: "get",
+        },
+      );
 
-    cartupdate(data);
-    dispatch(setTimeslot(""));
-    dispatch(setCapacity(giftQuantity));
-    dispatch(setService(serviceid));
-    setVisible(false);
-    hasExtra();
+      cartupdate(data);
+      dispatch(setTimeslot(""));
+      dispatch(setCapacity(giftQuantity));
+      dispatch(setService(serviceid));
+    };
+    await hasExtra(priceSelection);
   };
 
-  const hasExtraRequest = async () => {
+  // After the service is chosen, /has-extra decides the order:
+  //  - extras:    price it (order summary) → extras step, where it's added to
+  //               cart together with the extras;
+  //  - no extras: /addtocart first → price it → next step. If the server
+  //               refuses, nothing is priced into the order summary and the
+  //               popup stays open so another slot can be chosen.
+  // priceSelection runs /price-format for the chosen service and fills the cart.
+  const hasExtraRequest = async (priceSelection) => {
     const selectedComponentSlot = selectedBundleComponentSlots.find(
       (component) => String(component.service_id) === String(serviceid),
     );
@@ -1857,10 +1864,23 @@ export default function Service(props) {
     if (data && data.status == 200) {
       dispatch(setHasExtras(Boolean(data.has_extra)));
       if (data.has_extra) {
+        await priceSelection();
+        setVisible(false);
         dispatch(setStep("extrastep"));
         dispatch(setLoading(false));
       } else {
-        addtocart();
+        if (!(await addtocart())) return;
+        try {
+          await priceSelection();
+        } catch (error) {
+          // Booked; only the order summary refresh failed.
+          console.error("Unable to update the order summary.", error);
+        }
+        setVisible(false);
+        dispatch(setLoading(false));
+        dispatch(
+          setStep(gift && !opendatepurchase ? "customizestep" : "checkoutstep"),
+        );
       }
     } else {
       dispatch(setLoading(false));
@@ -1920,23 +1940,20 @@ export default function Service(props) {
     });
     if (data && data.status == 200 && data.data.booking_string) {
       dispatch(setBookingkey(data.data.booking_string));
-      dispatch(
-        setStep(gift && !opendatepurchase ? "customizestep" : "checkoutstep"),
-      );
-      dispatch(setLoading(false));
-    } else {
-      Swal.fire({
-        toast: true,
-        position: "top-end", // or 'bottom-end', 'top-start', etc.
-        showConfirmButton: false,
-        timer: 3000, // auto-close after 3 seconds
-        icon: "error", // 'success', 'error', 'warning', 'info', 'question'
-        titleText: toPlainText(
-          data?.message ?? __("There is some error , please try again"),
-        ),
-      });
-      dispatch(setLoading(false));
+      return true;
     }
+    Swal.fire({
+      toast: true,
+      position: "top-end", // or 'bottom-end', 'top-start', etc.
+      showConfirmButton: false,
+      timer: 3000, // auto-close after 3 seconds
+      icon: "error", // 'success', 'error', 'warning', 'info', 'question'
+      titleText: toPlainText(
+        data?.message ?? __("There is some error , please try again"),
+      ),
+    });
+    dispatch(setLoading(false));
+    return false;
   };
 
   // Every API step below can fail (network, 5xx, nonce refresh failure). Without a
@@ -2617,7 +2634,13 @@ export default function Service(props) {
                           : "fx-rightpopup"
                       }
                     >
-                      <div className={gift ? "fx-right-box-detsila" : "fx-right-box-detsila fx-right-box-date-calendar-details"}>
+                      <div
+                        className={
+                          gift
+                            ? "fx-right-box-detsila"
+                            : "fx-right-box-detsila fx-right-box-date-calendar-details"
+                        }
+                      >
                         {gift && (
                           <>
                             <div className="fx-center-content">
