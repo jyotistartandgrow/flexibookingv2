@@ -245,7 +245,7 @@ export default function Thankyou() {
             onClick={() => (window.location.href = "/")}
           />
               {/* <i className="pi pi-file-pdf"></i> */}
-              <span>{__("Voucher")}</span>
+              {/* <span>{__("Voucher")}</span> */}
             </div>
 
             <h1>
