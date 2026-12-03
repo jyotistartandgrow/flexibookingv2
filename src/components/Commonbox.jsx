@@ -14,7 +14,7 @@ import {
   setSessionExpired,
 } from "../store/step4Slice";
 import { setLoading } from "../store/step1Slice";
-import { cartWithoutCoupons, clearCoupons } from "../Utils/coupons";
+import { cartWithoutCoupons, clearBookingCoupons } from "../Utils/coupons";
 import {
   setCart,
   setTimeslot,
@@ -140,7 +140,9 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
         }),
       );
     }
-    clearCoupons(dispatch); // Clear coupons on service/extra change
+    // Service/extra changed: drop coupons applied to the old booking; date-
+    // screen coupons stay and are applied again at checkout.
+    clearBookingCoupons(dispatch);
     if (type == "service") {
       dispatch(setTimeslot(null));
       dispatch(setCapacity(0));
@@ -394,7 +396,8 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
                 <div className="fx-subtotal-discount-bar">
                   <div className="fx-subtotalbar">
                     <p>
-                      {__("Sub Total")} <span> {decodeHtml(cart.subtotal)}</span>
+                      {__("Sub Total")}{" "}
+                      <span> {decodeHtml(cart.subtotal)}</span>
                     </p>
                   </div>
                   <div className="fx-discountbar">

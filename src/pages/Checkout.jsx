@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useSelector, useDispatch } from "react-redux";
+import { useSelector, useDispatch, useStore } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import "primereact/resources/themes/saga-blue/theme.css";
 import "primereact/resources/primereact.min.css";
@@ -11,7 +11,16 @@ import PhoneInput from "react-phone-input-2";
 import "react-phone-input-2/lib/style.css";
 import { InputSwitch } from "primereact/inputswitch";
 import { Banknote, CreditCard, RefreshCw } from "lucide-react";
-import { setReceiverInfo, setStep, setLoading } from "../store/step1Slice";
+import {
+  setReceiverInfo,
+  setStep,
+  setLoading,
+  setBookingCoupons,
+  setCouponlist,
+} from "../store/step1Slice";
+import { setCart } from "../store/step2Slice";
+import { applyCouponToBooking } from "../Utils/coupons";
+import closeicon from "../assets/close2.svg";
 import {
   setBillingDetails,
   setCheckoutkey,
@@ -28,7 +37,7 @@ import {
 } from "../Utils/Functions";
 import CouponSection from "./CouponSection";
 import { useRegionalPreferences } from "../Utils/regionalPreferences";
-import { __, withElement } from "../i18n";
+import { __, sprintf, withElement } from "../i18n";
 
 const formatInternationalPhone = (value) => {
   const digits = String(value ?? "").replace(/\D/g, "");
@@ -40,6 +49,9 @@ export default function Checkout(props) {
   const dispatch = useDispatch();
   const step = useSelector((state) => state.step1.step);
   const bookingkey = useSelector((state) => state.step3.bookingkey);
+  const store = useStore();
+  const couponcode = useSelector((state) => state.step1.couponcode);
+  const bookingCoupons = useSelector((state) => state.step1.bookingCoupons);
   const checkoutkey = useSelector((state) => state.step4.checkoutkey);
   const receiverInfo = useSelector((state) => state.step1.receiverInfo);
   const gift = useSelector((state) => state.step1.gift);
@@ -127,6 +139,74 @@ export default function Checkout(props) {
   // Pre-select the site country (/settings regional_preferences) in an empty,
   // visible billing Country field — once per booking, so a visitor who clears
   // it isn't overridden. A voucher recipient's own country takes priority.
+  // Coupons checked on the date screen ("Checked"): apply them to this
+  // booking as soon as checkout opens, so the discount shows in the order
+  // summary before paying. Accepted ones are recorded as applied to this
+  // booking (the payment step skips them); refused ones show their error and
+  // are dropped so they aren't retried.
+  const couponsAppliedFor = useRef(null);
+  useEffect(() => {
+    if (step !== "checkoutstep" || !bookingkey) return;
+    const applied =
+      bookingCoupons?.bookingKey === bookingkey ? bookingCoupons.codes : [];
+    const pending = (couponcode || []).filter(
+      (code) => !applied.includes(code),
+    );
+    if (pending.length === 0) return;
+    const runKey = `${bookingkey}|${pending.join(",")}`;
+    if (couponsAppliedFor.current === runKey) return;
+    couponsAppliedFor.current = runKey;
+
+    (async () => {
+      dispatch(setLoading(true));
+      let latestCart = store.getState().step2.cart;
+      const accepted = [...applied];
+      const refused = [];
+      try {
+        for (const code of pending) {
+          const result = await applyCouponToBooking(
+            bookingkey,
+            code,
+            latestCart,
+          );
+          if (result.ok) {
+            latestCart = result.cart;
+            dispatch(setCart(latestCart));
+            accepted.push(code);
+          } else {
+            refused.push(code);
+            Swal.fire({
+              iconHtml: `<img class="fx-coupon-close-icon" src="${closeicon}">`,
+              titleText: toPlainText(sprintf(__("%s Coupon Error"), code)),
+              text: result.error,
+              customClass: { popup: "fx-coupon-box-popup" },
+            });
+          }
+        }
+      } catch (error) {
+        // Network error: leave the rest for the payment step to try again.
+        console.error("Unable to apply the coupons.", error);
+      } finally {
+        dispatch(
+          setBookingCoupons({
+            bookingKey: bookingkey,
+            codes: [...new Set(accepted)],
+          }),
+        );
+        if (refused.length > 0) {
+          dispatch(
+            setCouponlist(
+              (store.getState().step1.couponcode || []).filter(
+                (code) => !refused.includes(code),
+              ),
+            ),
+          );
+        }
+        dispatch(setLoading(false));
+      }
+    })();
+  }, [step, bookingkey, couponcode, bookingCoupons, dispatch, store]);
+
   const countryPrefilledFor = useRef(null);
   useEffect(() => {
     if (step !== "checkoutstep" || !siteCountry || !visibleField.sgbm_field_8)
@@ -226,7 +306,9 @@ export default function Checkout(props) {
       dispatch(setSelectedPaymentMethod(defaultCard?.method || null));
 
       if (groups.length === 0) {
-        setPaymentMethodsError(__("No payment methods are currently available."));
+        setPaymentMethodsError(
+          __("No payment methods are currently available."),
+        );
       }
     } catch (error) {
       setPaymentGroups([]);
@@ -328,7 +410,9 @@ export default function Checkout(props) {
           showConfirmButton: false,
           timer: 3000,
           icon: "error",
-          title: __("Please enter a valid phone number for the selected country"),
+          title: __(
+            "Please enter a valid phone number for the selected country",
+          ),
         });
         return;
       }
@@ -652,7 +736,9 @@ export default function Checkout(props) {
               }}
             />
             {errorlist.sgbm_field_3 && (
-              <span class="fx-errortext">{__("Enter a valid email address")}</span>
+              <span class="fx-errortext">
+                {__("Enter a valid email address")}
+              </span>
             )}
           </div>
           <div
@@ -961,7 +1047,9 @@ export default function Checkout(props) {
                       />
                       {receiverErrors.phoneNumber && (
                         <span className="fx-errortext">
-                          {__("Enter a valid phone number for the selected country")}
+                          {__(
+                            "Enter a valid phone number for the selected country",
+                          )}
                         </span>
                       )}
                     </div>
@@ -984,7 +1072,9 @@ export default function Checkout(props) {
                       }
                     />
                     {receiverErrors.address && (
-                      <span className="fx-errortext">{__("Enter Address")}</span>
+                      <span className="fx-errortext">
+                        {__("Enter Address")}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -1015,7 +1105,9 @@ export default function Checkout(props) {
                         ))}
                     </select>
                     {receiverErrors.country && (
-                      <span className="fx-errortext">{__("Enter Country")}</span>
+                      <span className="fx-errortext">
+                        {__("Enter Country")}
+                      </span>
                     )}
                   </div>
                   <div className="fx-element-box fx-selectwrapper">
@@ -1076,7 +1168,9 @@ export default function Checkout(props) {
                       }
                     />
                     {receiverErrors.postcode && (
-                      <span className="fx-errortext">{__("Enter Postcode")}</span>
+                      <span className="fx-errortext">
+                        {__("Enter Postcode")}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -1216,7 +1310,9 @@ export default function Checkout(props) {
                   }
                 />
                 {errorlist.invoice_company_name && (
-                  <span className="fx-errortext">{__("Enter Company Name")}</span>
+                  <span className="fx-errortext">
+                    {__("Enter Company Name")}
+                  </span>
                 )}
               </div>
               <div className="fx-element-box">
@@ -1255,7 +1351,9 @@ export default function Checkout(props) {
                   }
                 />
                 {errorlist.invoice_company_address && (
-                  <span className="fx-errortext">{__("Enter Company Address")}</span>
+                  <span className="fx-errortext">
+                    {__("Enter Company Address")}
+                  </span>
                 )}
               </div>
             </div>
@@ -1283,7 +1381,9 @@ export default function Checkout(props) {
                     ))}
                 </select>
                 {errorlist.invoice_company_country && (
-                  <span className="fx-errortext">{__("Select Company Country")}</span>
+                  <span className="fx-errortext">
+                    {__("Select Company Country")}
+                  </span>
                 )}
               </div>
             </div>
@@ -1298,7 +1398,9 @@ export default function Checkout(props) {
           />
           <label htmlFor="terms-checkbox" className="checkbox-label">
             {withElement(
-              __("You are making a direct booking.Please accept %s before proceeding"),
+              __(
+                "You are making a direct booking.Please accept %s before proceeding",
+              ),
               <a
                 href={toSafeUrl(props.termsAndConditionLink) || undefined}
                 target="_blank"
