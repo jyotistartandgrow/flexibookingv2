@@ -89,10 +89,94 @@ body {
   color: #64748b;
   pointer-events: none;
 }
-.fx-template-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+.fx-template-carousel {
+  --fx-per-view: 3;
+  --fx-gap: 12px;
+}
+.fx-template-stage {
+  position: relative;
+  // Room for the check badge, which sits outside the card corner.
+  margin: -10px -10px 0;
+}
+.fx-template-track {
+  display: flex;
+  gap: var(--fx-gap);
+  padding: 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 0 10px;
+  scrollbar-width: none;
+}
+.fx-template-track::-webkit-scrollbar {
+  display: none;
+}
+.fx-template-track .fx-template-choice {
+  flex: 0 0
+    calc((100% - (var(--fx-per-view) - 1) * var(--fx-gap)) / var(--fx-per-view));
+  scroll-snap-align: start;
+}
+.fx-template-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #e1e7ef;
+  border-radius: 50%;
+  background: #fff;
+  color: #078783;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.16);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.fx-template-arrow.fx-prev {
+  left: -4px;
+}
+.fx-template-arrow.fx-next {
+  right: -4px;
+}
+.fx-template-arrow:hover {
+  background: #078783;
+  color: #fff;
+}
+.fx-template-arrow:disabled {
+  visibility: hidden;
+}
+.fx-template-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.fx-template-dot {
+  width: 8px;
+  min-width: 0;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: #cfd8e3;
+  cursor: pointer;
+  transition: width 0.2s;
+}
+.fx-template-dot.fx-active {
+  width: 20px;
+  background: #078783;
+}
+.fx-template-arrow:focus-visible,
+.fx-template-dot:focus-visible {
+  outline: 2px solid #078783;
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .fx-template-carousel {
+    --fx-per-view: 2;
+  }
 }
 .fx-template-choice {
   position: relative;
@@ -431,8 +515,8 @@ body {
   .fx-panel {
     padding: 14px;
   }
-  .fx-template-grid {
-    gap: 8px;
+  .fx-template-carousel {
+    --fx-gap: 8px;
   }
   .fx-template-choice {
     height: auto;
@@ -737,7 +821,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px 16px;
+  padding:0px;
   background: rgba(17, 24, 39, 0.48);
 }
 .fx-preview-dialog {
@@ -745,9 +829,11 @@ body {
   max-height: min(73vh, 760px);
   overflow: auto;
   background: #f7f9fc;
-  border-radius: 16px;
+  border-radius:0px;
   padding: 16px;
   box-shadow: 0 18px 48px rgba(16, 24, 40, 0.28);
+  width:100%;
+  max-height:100%;
 }
 .fx-preview-modal-bar {
   display: flex;
@@ -795,8 +881,8 @@ body {
 .fx-preview-modal-bar .fx-preview-close svg {
   display: block;
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height:24px;
 }
 @media (max-width: 760px) {
   .fx-preview-column {

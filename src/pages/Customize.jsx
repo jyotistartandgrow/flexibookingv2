@@ -24,6 +24,7 @@ import {
   setStep,
 } from "../store/step1Slice";
 import axiosInstance from "../Utils/Interceptor";
+import TemplateCarousel from "../components/TemplateCarousel";
 import { __, sprintf, translateDynamic } from "../i18n";
 
 const fallbackTemplates = [
@@ -651,10 +652,9 @@ export default function Customize() {
                 <Info size={15} strokeWidth={1.75} />
               </button>
             </div>
-            <div
-              className="fx-template-grid"
-              role="radiogroup"
-              aria-label={__("Choose template")}
+            <TemplateCarousel
+              label={__("Choose template")}
+              selectedId={String(selected)}
             >
               {visibleTemplates.map((template) => (
                 <button
@@ -686,7 +686,7 @@ export default function Customize() {
                   )}
                 </button>
               ))}
-            </div>
+            </TemplateCarousel>
             {!catalogLoading && visibleTemplates.length === 0 && (
               <p className="fx-customize-empty">
                 {__("No templates are available for this occasion.")}

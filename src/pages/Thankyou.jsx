@@ -244,7 +244,7 @@ export default function Thankyou() {
             className="fx-thanku-logo"
             onClick={() => (window.location.href = "/")}
           />
-              <i className="pi pi-file-pdf"></i>
+              {/* <i className="pi pi-file-pdf"></i> */}
               <span>{__("Voucher")}</span>
             </div>
 

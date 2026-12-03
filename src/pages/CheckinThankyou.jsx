@@ -140,6 +140,7 @@ export default function CheckinThankyou() {
             onClick={() => (window.location.href = "/")}
           />
             <div className="fx-voucher-icon">
+              
               <i className="pi pi-file-pdf"></i>
               <span>{__("Voucher")}</span>
             </div>
