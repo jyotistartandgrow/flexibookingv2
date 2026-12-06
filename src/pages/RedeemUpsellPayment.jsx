@@ -10,7 +10,7 @@ import {
   useStripe,
 } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js";
-import { setLoading, setRedeemStep } from "../store/step1Slice";
+import { setLoading } from "../store/step1Slice";
 import { formatSelectedComponentSlots, toSafeUrl } from "../Utils/Functions";
 import {
   callVoucherApi,
@@ -212,7 +212,6 @@ function RedirectPaymentButton({ totalLabel }) {
 }
 
 export default function RedeemUpsellPayment(props) {
-  const dispatch = useDispatch();
   const step = useSelector((state) => state.step1.redeemstep);
   const stripeKey = useSelector((state) => state.step1.stripe_key);
   const quote = useSelector((state) => state.step3.redeemUpsellQuote);
@@ -290,14 +289,6 @@ export default function RedeemUpsellPayment(props) {
           <RedirectPaymentButton totalLabel={totalLabel} />
         )}
       </div>
-
-      <button
-        type="button"
-        className="fx-upsell-back fx-redeem-payment-back"
-        onClick={() => dispatch(setRedeemStep("checkoutstep"))}
-      >
-        {__("Back")}
-      </button>
     </div>
   );
 }

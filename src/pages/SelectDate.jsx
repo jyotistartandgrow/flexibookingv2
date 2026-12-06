@@ -93,6 +93,8 @@ function getSlotLabel(slot) {
 
 export default function SelectDate(props) {
   const calendarRef = useRef(null);
+  // Only the latest /voucher-detail request may update the screen; older replies are ignored.
+  const voucherRequestRef = useRef(0);
   const dispatch = useDispatch();
   const step = useSelector((state) => state.step1.redeemstep);
   const date = useSelector((state) => state.step1.date);
@@ -131,6 +133,10 @@ export default function SelectDate(props) {
   const bundleSelectionComplete =
     isBundleVoucher && selectedBundleSlots.length === bundleComponents.length;
 
+  // Slots shown must belong to the date in the field, not to an earlier pick still loading.
+  const detailMatchesDate =
+    Boolean(date) &&
+    moment(voucherdetail?.date).format("YYYY-MM-DD") === moment(date).format("YYYY-MM-DD");
   const products = voucherdetail?.products || [];
   const services = products.filter((product) => product.service_id);
   const extras = products.filter(
@@ -186,11 +192,20 @@ export default function SelectDate(props) {
   }, [step, date]);
 
   const fetchVoucher = async () => {
+    const requestId = ++voucherRequestRef.current;
+    const requestedDate = moment(date).format("YYYY-MM-DD");
     dispatch(setLoading(true));
-    const { data } = await axiosInstance(`/voucher-detail`, {
-      method: "post",
-      data: { voucher: voucher, date: moment(date).format("YYYY-MM-DD") },
-    });
+    let data;
+    try {
+      ({ data } = await axiosInstance(`/voucher-detail`, {
+        method: "post",
+        data: { voucher: voucher, date: requestedDate },
+      }));
+    } catch (error) {
+      console.error("Unable to load voucher details.", error);
+    }
+    // A newer date was picked while this request was in flight.
+    if (requestId !== voucherRequestRef.current) return;
     if (data && data.status == 200 && data?.data?.status == true) {
       const restoreBundleSelection =
         Array.isArray(savedBundleSlots) &&
@@ -219,7 +234,10 @@ export default function SelectDate(props) {
         dispatch(setRedeemBundleSchedule(null));
       }
       dispatch(setVoucherDetail(data.data));
-      dispatch(setDate(data.data.date));
+      // Only follow the server when it moved the date (e.g. to the next available day).
+      if (data.data.date && moment(data.data.date).format("YYYY-MM-DD") !== requestedDate) {
+        dispatch(setDate(data.data.date));
+      }
     }
     dispatch(setLoading(false));
   };
@@ -482,8 +500,8 @@ export default function SelectDate(props) {
                       <Calendar
                         inputId="redeem-slot-date"
                         value={
-                          moment(voucherdetail?.date).isValid()
-                            ? moment(voucherdetail?.date).toDate()
+                          date && moment(date).isValid()
+                            ? moment(date).toDate()
                             : null
                         }
                         onChange={(e) => {
@@ -494,7 +512,11 @@ export default function SelectDate(props) {
                           dispatch(setSlot(null));
                           dispatch(setRedeemBundleSlots([]));
                           dispatch(setRedeemBundleSchedule(null));
-                          dispatch(setDate(e.value));
+                          dispatch(
+                            setDate(
+                              e.value ? moment(e.value).format("YYYY-MM-DD") : "",
+                            ),
+                          );
                         }}
                         className="fx-datepicker"
                         minDate={new Date()}
@@ -511,7 +533,7 @@ export default function SelectDate(props) {
                     </div>
                   </div>
 
-                  {!isBundleVoucher && voucherdetail?.slots?.length > 0 && (
+                  {!isBundleVoucher && detailMatchesDate && voucherdetail?.slots?.length > 0 && (
                     <p className="fx-availability-note">
                       {withElement(
                         __("Available times for %s"),
@@ -522,7 +544,7 @@ export default function SelectDate(props) {
                     </p>
                   )}
 
-                  {!isBundleVoucher && (
+                  {!isBundleVoucher && detailMatchesDate && (
                     <div className="fx-time-selector-grid">
                       {voucherdetail?.slots?.length == 0 && (
                         <div>{__("No slots available for the selected date.")}</div>

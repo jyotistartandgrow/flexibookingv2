@@ -57,9 +57,9 @@ export default function ReedemSteps(props) {
     redeemSteps.findIndex(([key]) => key === step),
   );
 
-  // Only completed steps before payment can be revisited from the bar.
+  // Any completed step can be revisited from the bar, including from Payment.
   const goToStep = (key, index) => {
-    if (index >= activeIndex || step === "paymentstep") return;
+    if (index >= activeIndex) return;
     if (key !== "codestep" && !(voucherdetail?.products?.length > 0)) return;
     dispatch(setRedeemStep(key));
   };

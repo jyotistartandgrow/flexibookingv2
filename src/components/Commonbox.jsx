@@ -4,6 +4,7 @@ import moment from "moment";
 import { decodeHtml } from "../Utils/Functions";
 import { setStep } from "../store/step1Slice";
 import { ConfirmDialog, confirmDialog } from "primereact/confirmdialog";
+import Swal from "sweetalert2";
 import { Toast } from "primereact/toast";
 import { Elements } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js";
@@ -25,6 +26,7 @@ import {
   setExtracapacity,
   setExtra,
   setEditingExtras,
+  setHasExtras,
 } from "../store/step3Slice";
 import axiosInstance from "../Utils/Interceptor";
 import { getParticipantSummary } from "../Utils/participants";
@@ -78,6 +80,8 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
   }, [step, paymentstring, dispatch]);
 
   const editaccept = (id, type) => {
+    // Mobile: close the order-details sheet so the step it opens is visible.
+    if (setVisibleBottom) setVisibleBottom(false);
     if (type === "service") {
       dispatch(setStep("servicesstep"));
     } else {
@@ -89,84 +93,97 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
 
   const deleteaccept = async (id, type) => {
     dispatch(setLoading(true));
-    const updatedServices = cart[type].filter((item) => item.id !== id);
-    const remainingExtras =
-      type === "extra"
-        ? updatedServices
-        : Array.isArray(cart.extra)
-          ? cart.extra
-          : [];
-
-    let serviceid =
-      type === "service"
-        ? ""
-        : cart.service && cart.service[0]
-          ? cart.service[0].id
-          : "";
-    let servicecapacity =
-      type === "service"
-        ? 0
-        : cart.service && cart.service[0]
-          ? cart.service[0].capacity
-          : 0;
-    let extraid = remainingExtras.map((item) => item.id).join(",");
-    let extracapacity = remainingExtras.map((item) => item.capacity).join(",");
-    const extraTypeStr = remainingExtras
-      .map((item) => item.extra_type || "local")
-      .join(",");
-    const { data } = await axiosInstance(
-      `/price-format?service_id=${serviceid}&capacity=${servicecapacity}&date=${moment(
-        date,
-      ).format(
-        "YYYY-MM-DD",
-      )}&extra_id=${extraid}&extra_capacity=${extracapacity}&extra_type=${encodeURIComponent(extraTypeStr)}&selected_virtual_service_id=${type === "service" ? 0 : Number(cart.service?.[0]?.virtual_service_id) || 0}&gift=${gift ? true : false}`,
-      {
-        method: "get",
-      },
+    const isService = type === "service";
+    const updatedItems = (Array.isArray(cart[type]) ? cart[type] : []).filter(
+      (item) => item.id !== id,
     );
-    if (data && data.status == 200) {
+    // Extras belong to the booked service (they come from its extras list and
+    // are booked with it), so deleting the service deletes its extras too.
+    const hadExtras = Array.isArray(cart.extra) && cart.extra.length > 0;
+    const remainingExtras = isService ? [] : updatedItems;
+
+    // Re-price what's left. Nothing is left once the service is gone.
+    let totals = isService
+      ? { total: 0, total_formatted: "", subtotal: "" }
+      : null;
+    if (!isService) {
+      const serviceid = cart.service?.[0]?.id || "";
+      const servicecapacity = cart.service?.[0]?.capacity || 0;
+      const extraid = remainingExtras.map((item) => item.id).join(",");
+      const extracapacity = remainingExtras
+        .map((item) => item.capacity)
+        .join(",");
+      const extraTypeStr = remainingExtras
+        .map((item) => item.extra_type || "local")
+        .join(",");
+      try {
+        const { data } = await axiosInstance(
+          `/price-format?service_id=${serviceid}&capacity=${servicecapacity}&date=${moment(
+            date,
+          ).format(
+            "YYYY-MM-DD",
+          )}&extra_id=${extraid}&extra_capacity=${extracapacity}&extra_type=${encodeURIComponent(extraTypeStr)}&selected_virtual_service_id=${Number(cart.service?.[0]?.virtual_service_id) || 0}&gift=${gift ? true : false}`,
+          { method: "get" },
+        );
+        if (data && data.status == 200) {
+          totals = {
+            total: data?.data?.total,
+            total_formatted: data?.data?.total_formated,
+            subtotal: data?.data?.total_formated,
+          };
+        }
+      } catch (error) {
+        // The extra is still removed below; only the totals aren't refreshed.
+        console.error("Unable to re-price the order.", error);
+      }
       // The Extras page reloads on this cart change (or opens next): show the
       // extras still in the order at their quantities, not all at 0. Set before
       // setCart so the reload already sees it.
-      if (type === "extra") dispatch(setEditingExtras(true));
-      dispatch(
-        setCart({
-          ...cartWithoutCoupons(cart),
-          [type]: updatedServices,
-          total: data?.data?.total,
-          total_formatted: data?.data?.total_formated,
-          discount: 0,
-          subtotal: data?.data?.total_formated,
-        }),
-      );
+      dispatch(setEditingExtras(true));
     }
+
+    dispatch(
+      setCart({
+        ...cartWithoutCoupons(cart),
+        [type]: updatedItems,
+        ...(isService ? { extra: [] } : {}),
+        ...(totals || {}),
+        discount: 0,
+      }),
+    );
     // Service/extra changed: drop coupons applied to the old booking; date-
     // screen coupons stay and are applied again at checkout.
     clearBookingCoupons(dispatch);
-    if (type == "service") {
+    if (isService) {
       dispatch(setTimeslot(null));
       dispatch(setCapacity(0));
       dispatch(setService(null));
-    } else {
-      dispatch(setExtracapacity(0));
-      dispatch(setExtra(null));
+      dispatch(setHasExtras(null));
     }
+    dispatch(setExtracapacity(0));
+    dispatch(setExtra(null));
     dispatch(setLoading(false));
-    toast.current.show({
-      severity: "success",
-      summary: __("Deleted"),
-      detail: __("Service has been removed from cart"),
-      life: 3000,
+    // Go to the step first and close the mobile order-details sheet. This
+    // component can unmount right after the cart changes (the order summary
+    // hides when no service is left), so nothing below may depend on it.
+    if (setVisibleBottom) setVisibleBottom(false);
+    dispatch(setStep(isService ? "servicesstep" : "extrastep"));
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      showConfirmButton: false,
+      timer: 3000,
+      icon: "success",
+      title: !isService
+        ? __("Extra has been removed from cart")
+        : hadExtras
+          ? __("Service and its extras have been removed from cart")
+          : __("Service has been removed from cart"),
     });
-    if (type == "service") {
-      dispatch(setStep("servicesstep"));
-    } else {
-      dispatch(setStep("extrastep"));
-    }
   };
 
   const reject = () => {
-    toast.current.show({
+    toast.current?.show({
       severity: "warn",
       summary: __("Rejected"),
       detail: __("You have rejected the request"),
