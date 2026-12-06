@@ -1148,3 +1148,50 @@
 // }
 
 // }
+
+
+
+// Gift Flow Step Italy text
+
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step{
+    padding-right: 20px;
+}
+
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep {
+    width: 49%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.datestep.active {
+    width: 26%;
+}
+
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep.active {
+    left: 12%;
+    padding-left: 4%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.checkoutstep.active {
+    left: 59%;
+    width: 24%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep.active {
+    width: 21%;
+}
+
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep {
+    width: 37%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep.complete {
+    width: 27%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep.active {
+    width: 23%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep.complete {
+    width: 42%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.customizestep.complete {
+    width: 66%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.checkoutstep.active {
+    left: 60%;
+    width: 23%;
+}
