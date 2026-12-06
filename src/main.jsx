@@ -185,7 +185,7 @@ function mountReactApp(id, initialRoute, isNewSession) {
     // data-hide-slotbar="true": no Morning / Afternoon / All tabs in the
     // service popup; all slots are listed.
     hideSlotbar: el.dataset.hideSlotbar || "false",
-    serviceIds: (el.dataset.serviceIds || "10,45,9,5,2")
+    serviceIds: (el.dataset.serviceIds || "")
       .split(",")
       .map((serviceId) => toPositiveId(serviceId, ""))
       .filter(Boolean),

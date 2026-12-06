@@ -61,6 +61,16 @@ export const clearCoupons = (dispatch) => {
   dispatch(setBookingCoupons({ bookingKey: null, codes: [] }));
 };
 
+/**
+ * Forgets only the coupons applied to a booking (checkout page). Called when
+ * the service or order changes: that booking's discount no longer applies.
+ * Coupons checked on the date screen are kept — they aren't tied to a booking
+ * and are applied to whatever gets booked (at checkout / payment).
+ */
+export const clearBookingCoupons = (dispatch) => {
+  dispatch(setBookingCoupons({ bookingKey: null, codes: [] }));
+};
+
 /** Purchase kind the coupon preflight checks against, from the current flow. */
 export const purchaseKindFor = (gift, openDatePurchase) =>
   openDatePurchase ? "open_date" : gift ? "gift" : "normal";

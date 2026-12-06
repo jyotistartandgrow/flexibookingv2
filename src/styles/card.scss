@@ -372,7 +372,7 @@
   padding-top: 0px;
   margin-bottom: 0px;
   margin-top: 0px;
-      line-height: 1.5;
+  line-height: 1.5;
 }
 
 .fx-booking .fx-extrabox .fx-extracontentbox p.fx-extrapicpriceboxright {
@@ -433,7 +433,7 @@
   height: 190px;
   overflow: hidden;
   border-radius: 8px;
-  display:none;
+  display: none;
 }
 
 .fx-booking .fx-extrabox .fx-extrapicbox img {
@@ -938,9 +938,9 @@ button[type="button"].p-carousel-next {
     bottom: auto;
     left: -7px;
   }
-  .fx-booking .fx-tabcontent .fx-serviceboxlist .fx-servicecontentboxlist h4{
-        height: 24px;
-        overflow: hidden;
+  .fx-booking .fx-tabcontent .fx-serviceboxlist .fx-servicecontentboxlist h4 {
+    height: 24px;
+    overflow: hidden;
   }
 }
 
@@ -984,7 +984,10 @@ button[type="button"].p-carousel-next {
   opacity: 0;
   visibility: hidden;
   transform: translateY(4px);
-  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease,
+    visibility 0.15s;
 }
 
 .fx-booking .fx-servicebox .fx-service-name-tooltip::after {
@@ -1005,11 +1008,23 @@ button[type="button"].p-carousel-next {
 }
 
 @media screen and (max-width: 767px) {
-  .fx-booking .fx-tabcontent .fx-serviceboxlist .fx-servicecontentboxlist h4{
-        height: 24px;
-        overflow: hidden;
+  .fx-booking .fx-tabcontent .fx-serviceboxlist .fx-servicecontentboxlist h4 {
+    height: 24px;
+    overflow: hidden;
   }
-  .fx-booking .fx-tabcontent .fx-serviceboxlist .fx-servicecontentboxlist .price{
+  .fx-booking
+    .fx-tabcontent
+    .fx-serviceboxlist
+    .fx-servicecontentboxlist
+    .price {
     width: 72px;
   }
+}
+
+// Extras: + disabled when a shared resource pool is full (e.g. one massage
+// already selected for this slot).
+.fx-booking .fx-extracontentbox .fx-quantitybox button:disabled,
+.fx-booking .fx-extracontentboxlist .fx-quantitybox button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }

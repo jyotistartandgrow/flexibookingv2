@@ -30,7 +30,7 @@ import Swal from "sweetalert2";
 import useDeviceType from "../Utils/useDeviceType";
 import CalendarPage from "./CalendarPage";
 import ServiceCard from "../components/ServiceCard";
-import { cartWithoutCoupons, clearCoupons } from "../Utils/coupons";
+import { cartWithoutCoupons, clearBookingCoupons } from "../Utils/coupons";
 import ServiceSlotSelection from "../components/ServiceSlotSelection";
 import ServiceSlotQuantity from "../components/ServiceSlotQuantity";
 import ServiceParticipants from "../components/ServiceParticipants";
@@ -91,6 +91,12 @@ export default function Service(props) {
   const [participantRetry, setParticipantRetry] = useState(0);
   const participantLineKey = useRef(null);
   const participantDefaultsKey = useRef(null);
+  // Choice to restore when reopening a service already in the order:
+  // { slot, bands } (bands = saved participant counts per age band).
+  const restoreSelectionRef = useRef(null);
+  // Bumped whenever the popup loads a service, so a slow bundle-slot restore
+  // from an earlier opening can't overwrite the current one.
+  const bundleRestoreTokenRef = useRef(0);
   const [giftQuantity, setGiftQuantity] = useState(1);
   const [slot, setSlot] = useState("");
   const [readmorecl, setReadmorecl] = useState(false);
@@ -591,6 +597,7 @@ export default function Service(props) {
     selectedVirtualId = 0,
   ) => {
     participantDefaultsKey.current = null;
+    bundleRestoreTokenRef.current += 1;
     setShowParticipantStep(false);
     setParticipants({});
     setParticipantBreakdown({});
@@ -760,6 +767,77 @@ export default function Service(props) {
         }
       }
 
+      // Reopening a service that's already in the order: show its slot and
+      // quantity again — only for the same date, and only if that slot is
+      // still active with places.
+      restoreSelectionRef.current = null;
+      if (savedService && normalizedBundleId > 0 && !gift) {
+        // Bundle: replay the saved component slots (same date only).
+        const savedSlots = Array.isArray(savedService.selected_component_slots)
+          ? savedService.selected_component_slots
+          : [];
+        const savedDate =
+          savedService.date || savedService.bundle_components?.[0]?.date;
+        if (
+          savedSlots.length > 0 &&
+          (savedDate || requestDate) === requestDate
+        ) {
+          const daySchedule = (data?.data?.date_slots || []).find(
+            (slotItem) =>
+              moment(slotItem?.date).format("YYYY-MM-DD") === requestDate,
+          )?.slots?.bundle_time_slots;
+          restoreBundleSlots({
+            serviceId: data?.data?.id || id,
+            bundle: normalizedBundleId,
+            requestDate,
+            savedSlots,
+            daySchedule,
+          });
+        }
+      }
+      if (savedService && normalizedBundleId === 0) {
+        if (gift) {
+          const savedQuantity = Number(savedService.booked_quantity) || 0;
+          if (savedQuantity > 0) setGiftQuantity(savedQuantity);
+        } else if (
+          savedService.slot &&
+          (savedService.date || requestDate) === requestDate
+        ) {
+          const daySlots = (data?.data?.date_slots || []).find(
+            (slotItem) =>
+              moment(slotItem?.date).format("YYYY-MM-DD") === requestDate,
+          )?.slots;
+          const savedItem = [
+            ...(Array.isArray(daySlots?.time_slots) ? daySlots.time_slots : []),
+            daySlots?.single_time_slot,
+          ].find(
+            (slotItem) =>
+              slotItem?.time_slot === savedService.slot &&
+              slotItem?.slot_type === "active" &&
+              Number(slotItem?.capacity_left) > 0,
+          );
+          if (savedItem) {
+            setCurrentItem(savedItem);
+            setSlot(savedItem.time_slot);
+            setBook(
+              Math.min(
+                Number(savedService.booked_quantity) || 0,
+                Number(savedItem.capacity_left),
+              ),
+            );
+            setSelectedSlotContext({
+              serviceId: id,
+              bundleId: normalizedBundleId,
+              virtualServiceId: normalizedVirtualId,
+            });
+            restoreSelectionRef.current = {
+              slot: savedItem.time_slot,
+              bands: savedService.participants || null,
+            };
+          }
+        }
+      }
+
       if (!gift && normalizedVirtualId > 0) {
         setCalendarslots(
           (data.data.date_slots || []).map((item) => ({
@@ -907,12 +985,47 @@ export default function Service(props) {
         setParticipantConfig(response.data);
         setParticipantConfigKey(participantRequestKey);
         if (participantDefaultsKey.current !== participantRequestKey) {
-          const adult = normalizeParticipantCategories(response.data).find(
-            (category) => category.category === "adult" && !category.disabled,
-          );
-          setParticipants(adult ? { [adult.key]: 1 } : {});
-          setParticipantBreakdown({});
-          setBook(adult ? 1 : 0);
+          const categories = normalizeParticipantCategories(response.data);
+          // Reopened from the order with the same slot: restore its visitors
+          // (band counts → category counts + age breakdown).
+          const restore = restoreSelectionRef.current;
+          restoreSelectionRef.current = null;
+          let restoredTotal = 0;
+          if (restore && restore.slot === slot && restore.bands) {
+            const counts = {};
+            const breakdown = {};
+            Object.entries(restore.bands).forEach(([key, value]) => {
+              const quantity = Number(value) || 0;
+              if (!quantity) return;
+              const category = categories.find(
+                (item) =>
+                  item.key === key ||
+                  item.bands.some((band) => band.key === key),
+              );
+              if (!category || category.disabled) return;
+              counts[category.key] = (counts[category.key] || 0) + quantity;
+              if (
+                category.needsBreakdown &&
+                category.bands.some((band) => band.key === key)
+              ) {
+                breakdown[key] = (breakdown[key] || 0) + quantity;
+              }
+              restoredTotal += quantity;
+            });
+            if (restoredTotal > 0) {
+              setParticipants(counts);
+              setParticipantBreakdown(breakdown);
+              setBook(restoredTotal);
+            }
+          }
+          if (!restoredTotal) {
+            const adult = categories.find(
+              (category) => category.category === "adult" && !category.disabled,
+            );
+            setParticipants(adult ? { [adult.key]: 1 } : {});
+            setParticipantBreakdown({});
+            setBook(adult ? 1 : 0);
+          }
           participantDefaultsKey.current = participantRequestKey;
         }
       } catch (error) {
@@ -945,6 +1058,7 @@ export default function Service(props) {
     selectedServiceOptionId,
     participantRequestKey,
     participantRetry,
+    slot,
   ]);
 
   const handleMonthChange = (e) => {
@@ -1406,6 +1520,75 @@ export default function Service(props) {
     return "all";
   };
 
+  // Reopened bundle: send all saved component slots to
+  // /bundle-component-schedule at once. If the server still accepts every one,
+  // show the picker with them selected; otherwise leave it empty as before.
+  const restoreBundleSlots = async ({
+    serviceId,
+    bundle,
+    requestDate,
+    savedSlots,
+    daySchedule,
+  }) => {
+    const token = bundleRestoreTokenRef.current;
+    const orderedSlots = [...savedSlots].sort(
+      (a, b) => Number(a?.component_position) - Number(b?.component_position),
+    );
+    setBundleScheduleLoading(true);
+    try {
+      const { data: responseData } = await axiosInstance.post(
+        "/bundle-component-schedule",
+        {
+          service_id: serviceId,
+          bundle_id: bundle,
+          date: requestDate,
+          total_service_booking: 1,
+          time_slot: orderedSlots[orderedSlots.length - 1]?.slot_label,
+          selected_component_slots: orderedSlots,
+        },
+      );
+      if (token !== bundleRestoreTokenRef.current) return;
+      const nextSchedule = getBundleScheduleFromResponse(responseData);
+      if (!nextSchedule) return;
+      const restoredSlots =
+        Array.isArray(nextSchedule.selected_component_slots) &&
+        nextSchedule.selected_component_slots.length > 0
+          ? nextSchedule.selected_component_slots
+          : orderedSlots;
+      if (restoredSlots.length < orderedSlots.length) return;
+      const dayComponents = Array.isArray(daySchedule?.components)
+        ? daySchedule.components
+        : [];
+      setBundleSelectedSlots(restoredSlots);
+      setBundleSchedule({
+        ...nextSchedule,
+        // Selected components keep their slot lists (as when choosing by hand).
+        components: nextSchedule.components.map((nextComponent) => {
+          if (nextComponent?.state !== "selected") return nextComponent;
+          const dayComponent = dayComponents.find(
+            (component) =>
+              Number(component?.component_position) ===
+              Number(nextComponent?.component_position),
+          );
+          return dayComponent
+            ? {
+                ...nextComponent,
+                available_slots: dayComponent.available_slots,
+              }
+            : nextComponent;
+        }),
+      });
+      setExpandedBundlePosition(Number(nextSchedule.active_position) || 0);
+    } catch (error) {
+      // Saved slots no longer valid: the picker simply starts empty.
+      console.error("Unable to restore the bundle slots.", error);
+    } finally {
+      if (token === bundleRestoreTokenRef.current) {
+        setBundleScheduleLoading(false);
+      }
+    }
+  };
+
   const selectBundleComponentSlot = async (component, slotItem) => {
     if (isPopupBookingDisabled) return;
     if (component?.state === "waiting" || bundleScheduleLoading) return;
@@ -1714,6 +1897,8 @@ export default function Service(props) {
         total: data?.data?.service_total,
         total_formatted: data?.data?.service_total,
         slot: "",
+        // Used to restore the bundle slots when the popup is reopened.
+        date: moment(date).format("YYYY-MM-DD"),
         capacity: data?.data?.service_capacity || orderBundleQuantity,
         bundle_quantity: orderBundleQuantity,
         bundle_id: bundleId,
@@ -1754,6 +1939,9 @@ export default function Service(props) {
         total_formatted: data?.data?.service_total,
         slot: slot,
         capacity: data?.data?.service_capacity,
+        // Used to restore the slot/quantity when the popup is reopened.
+        date: moment(date).format("YYYY-MM-DD"),
+        booked_quantity: gift ? giftQuantity : book,
         bundle_id: bundleId > 0 ? bundleId : null,
         product_type: virtualServiceId > 0 ? "virtual_service" : "service",
         product_id: virtualServiceId > 0 ? virtualServiceId : productDetails.id,
@@ -1789,9 +1977,10 @@ export default function Service(props) {
     dispatch(setExtra(null));
     dispatch(setExtracapacity(0));
     dispatch(setHasExtras(null));
-    // A changed service is a new booking: drop the old coupon so its discount
-    // isn't shown against the new service. The user applies it again.
-    clearCoupons(dispatch);
+    // A changed service is a new booking: drop coupons applied to the old one
+    // so their discount isn't shown against the new service. Coupons checked
+    // on the date screen stay and are applied to this booking at checkout.
+    clearBookingCoupons(dispatch);
     dispatch(
       setCart({
         ...cartWithoutCoupons(cart),

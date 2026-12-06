@@ -175,21 +175,19 @@ export default function Extra(props) {
   useEffect(() => {
     if (step !== "extrastep") return;
     const cart = cartRef.current;
-    // Every extra starts at 0. Pre-filling from an earlier selection showed a
-    // quantity (e.g. 1 on the first extra) that was then kept even on Skip.
-    // Exception: the user clicked edit on an extra in the order summary. Then
-    // every extra already in the booking starts selected, so changing one
-    // doesn't drop the others. The flag is read once (not a dependency) and
-    // cleared, so a later visit starts at 0 again.
-    const editing = store.getState().step3.editingExtras;
-    const editQuantities = {};
-    if (editing) {
+    // Start with the extras already in this booking's order summary, so going
+    // back (step bar, Services → Continue, or edit in the summary) shows the
+    // right quantities. cart.extra only ever holds the current booking's
+    // extras: it is cleared when a service is (re)priced, the date changes or
+    // Skip is used, so an older selection can't reappear.
+    if (store.getState().step3.editingExtras) {
       dispatch(setEditingExtras(false));
-      (Array.isArray(cart.extra) ? cart.extra : []).forEach((item) => {
-        const quantity = Number(item?.capacity) || 0;
-        if (item?.id && quantity > 0) editQuantities[item.id] = quantity;
-      });
     }
+    const bookedQuantities = {};
+    (Array.isArray(cart.extra) ? cart.extra : []).forEach((item) => {
+      const quantity = Number(item?.capacity) || 0;
+      if (item?.id && quantity > 0) bookedQuantities[item.id] = quantity;
+    });
     setQuantities({});
     if (date && service) {
       setLoadingske(true);
@@ -226,17 +224,15 @@ export default function Extra(props) {
                 extra_type: String(product.extra_type ?? "").trim() || "local",
               })),
             );
-            if (editing) {
-              // Keep only extras still offered for this date/slot.
-              const offered = new Set(extraList.map((p) => String(p.id)));
-              setQuantities(
-                Object.fromEntries(
-                  Object.entries(editQuantities).filter(([id]) =>
-                    offered.has(id),
-                  ),
+            // Keep only booked extras still offered for this date/slot.
+            const offered = new Set(extraList.map((p) => String(p.id)));
+            setQuantities(
+              Object.fromEntries(
+                Object.entries(bookedQuantities).filter(([id]) =>
+                  offered.has(id),
                 ),
-              );
-            }
+              ),
+            );
 
             if (extraList.length == 0) {
               const addToCartRes = await axiosInstance.post(`/addtocart`, {
@@ -364,6 +360,7 @@ export default function Extra(props) {
                 <button
                   type="button"
                   className="increment"
+                  disabled={isPoolFull(product)}
                   onClick={() => slotbook(product.id, "add", product.cap_left)}
                 >
                   +
@@ -376,9 +373,49 @@ export default function Extra(props) {
     }
   };
 
+  // Extras backed by services in the same resource pool share its places
+  // (e.g. all massages: 1 place per slot), sent by /extras as resource_pools.
+  // A pool's places left = the lowest any of its extras reports; once the
+  // selected extras fill it, + is disabled on the others in that pool.
+  const poolLimits = {};
+  products.forEach((product) =>
+    (Array.isArray(product.resource_pools)
+      ? product.resource_pools
+      : []
+    ).forEach((pool) => {
+      const key = String(pool.id);
+      const left = Math.max(0, Number(pool.capacity_left) || 0);
+      poolLimits[key] =
+        key in poolLimits ? Math.min(poolLimits[key], left) : left;
+    }),
+  );
+  const poolUsed = {};
+  products.forEach((product) => {
+    const quantity = Number(quantities[product.id]) || 0;
+    if (!quantity) return;
+    (Array.isArray(product.resource_pools)
+      ? product.resource_pools
+      : []
+    ).forEach((pool) => {
+      const key = String(pool.id);
+      poolUsed[key] =
+        (poolUsed[key] || 0) + quantity * (Number(pool.consumption) || 1);
+    });
+  });
+  // Gift purchases book no time, so pools don't limit them (like cap_left).
+  const isPoolFull = (product) =>
+    !gift &&
+    (Array.isArray(product?.resource_pools) ? product.resource_pools : []).some(
+      (pool) =>
+        (poolUsed[String(pool.id)] || 0) + (Number(pool.consumption) || 1) >
+        (poolLimits[String(pool.id)] ?? Infinity),
+    );
+
   const slotbook = (id, type, capacity_left) => {
     const currentCount = quantities[id] || 0;
     if (type === "add") {
+      const product = products.find((item) => String(item.id) === String(id));
+      if (isPoolFull(product)) return;
       if (!gift && currentCount >= capacity_left) {
         Swal.fire({
           toast: true,
@@ -762,6 +799,7 @@ export default function Extra(props) {
                                   <button
                                     type="button"
                                     className="increment"
+                                    disabled={isPoolFull(product)}
                                     onClick={() =>
                                       slotbook(
                                         product.id,
@@ -845,6 +883,7 @@ export default function Extra(props) {
                                 <button
                                   type="button"
                                   className="increment"
+                                  disabled={isPoolFull(product)}
                                   onClick={() =>
                                     slotbook(
                                       product.id,
