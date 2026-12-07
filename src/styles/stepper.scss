@@ -1153,6 +1153,7 @@
 
 // Gift Flow Step Italy text
 
+ @media screen and (min-width: 768px) {
 .fx-it .fx-stepper-tabstyle.fx-gift-step .step{
     padding-right: 20px;
 }
@@ -1161,7 +1162,7 @@
     width: 49%;
 }
 .fx-it .fx-stepper-tabstyle.fx-gift-step .step.datestep.active {
-    width: 26%;
+    width: 25%;
 }
 
 .fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep.active {
@@ -1194,4 +1195,48 @@
 .fx-it .fx-stepper-tabstyle.fx-gift-step .step.checkoutstep.active {
     left: 60%;
     width: 23%;
+}
+ }
+
+
+ @media screen and (max-width: 768px) {
+ .fx-it .fx-stepper-tabstyle.fx-gift-step .step.datestep.active {
+    width: 37%;
+ }
+ .fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep {
+    width: 19%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep {
+    width: 30%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step {
+    padding-right: 16px;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep.active {
+    width: 36%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep.complete {
+    width: 27%;
+    left: 5%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep.active {
+    width: 38%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.customizestep.active {
+       width: 43%;
+        left: 35%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep.complete {
+    width: 39%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.customizestep.complete {
+    width: 56%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.checkoutstep.active {
+    left: 48%;
+    width: 41%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.checkoutstep.complete {
+    width: 41%;
+}
 }
