@@ -4,7 +4,11 @@ import "primereact/resources/themes/saga-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
 import { Sidebar as Calendarsidebar } from "primereact/sidebar";
-import axiosInstance from "../Utils/Interceptor";
+import axiosInstance, {
+  cachedGet,
+  isCached,
+  SESSION_TTL,
+} from "../Utils/Interceptor";
 import moment from "moment";
 import {
   decodeHtml,
@@ -53,6 +57,15 @@ import {
 import { useParticipantQuote } from "../Utils/participantQuote";
 import { __, sprintf } from "../i18n";
 import { serviceIdsQuery } from "../Utils/serviceIds";
+
+// "YYYY-MM-DD" for a date string or Date, so the same day always compares equal
+// (the calendar returns Date objects; the rest of the app stores strings).
+const dayKey = (value) => (value ? moment(value).format("YYYY-MM-DD") : "");
+
+// Slot availability for one month. Shared by the popup (which starts it early)
+// and the calendar, so both use the same cached request.
+const slotCalendarUrl = (monthYear, serviceId, bundleId) =>
+  `/slot-availability-calendar?month=${monthYear}&service_id=${serviceId}&is_bundle=${bundleId > 0 ? true : false}&bundle_id=${bundleId}`;
 
 export default function Service(props) {
   const dispatch = useDispatch();
@@ -437,7 +450,7 @@ export default function Service(props) {
 
   useEffect(() => {
     let cancelled = false;
-    axiosInstance("/service-categories", { method: "get" })
+    cachedGet("/service-categories", { ttl: SESSION_TTL })
       .then(({ data }) => {
         if (cancelled) return;
         const names =
@@ -516,7 +529,7 @@ export default function Service(props) {
       // Fetch products on initial mount or when date changes
       if (
         isInitialMount.current ||
-        date !== prevDate.current ||
+        dayKey(date) !== dayKey(prevDate.current) ||
         category !== prevDate.currentCategory
       ) {
         setBook(0);
@@ -524,7 +537,7 @@ export default function Service(props) {
         console.log("Selected date in Service component:", date);
         fetchProductsByDate(date);
         if (serviceid) {
-          dispatch(setLoading(true));
+          // servicedetail shows the loader itself when it has to wait.
           servicedetail(serviceid, bundleId, virtualServiceId);
         }
         isInitialMount.current = false;
@@ -544,17 +557,14 @@ export default function Service(props) {
   ]);
 
   const fetchProductsByDateRequest = async (selectedDate) => {
-    setLoadingske(true);
     let allService = gift ? true : false;
     allService = all ? true : allService;
-    const { data } = await axiosInstance(
-      `/services?date=${moment(selectedDate).format(
-        "YYYY-MM-DD",
-      )}&category=${category}&all=${allService}&gift=${gift ? true : false}${serviceIdsQuery(props.serviceIds)}`,
-      {
-        method: "get",
-      },
-    );
+    const servicesUrl = `/services?date=${moment(selectedDate).format(
+      "YYYY-MM-DD",
+    )}&category=${category}&all=${allService}&gift=${gift ? true : false}${serviceIdsQuery(props.serviceIds)}`;
+    // Cached list: show it straight away, without the skeleton.
+    if (!isCached(servicesUrl)) setLoadingske(true);
+    const { data } = await cachedGet(servicesUrl);
     if (data && data.status == 200 && data.total_services > 0) {
       setProductsArr(data.data);
       setLoadingske(false);
@@ -659,30 +669,32 @@ export default function Service(props) {
       }
     }
 
-    dispatch(setLoading(true));
+    let allService = gift ? true : false;
+    allService = all ? true : allService;
+    const detailsUrl = `/service-details?date=${moment(date).format(
+      "YYYY-MM-DD",
+    )}&service_id=${id}${normalizedVirtualId > 0 ? `&virtual_service_id=${normalizedVirtualId}` : ""}&all=${allService}&is_bundle=${normalizedBundleId > 0 ? true : false}&bundle_id=${normalizedBundleId}&gift=${gift ? true : false}`;
+    // Details already cached (e.g. reopening the service): no loader flash.
+    if (!isCached(detailsUrl)) dispatch(setLoading(true));
     setReadmorecl(false);
     setGiftQuantity(1);
     setServiceId(id);
     setBundleId(normalizedBundleId);
     setVirtualServiceId(normalizedVirtualId);
-    let allService = gift ? true : false;
-    allService = all ? true : allService;
+    // The month's slot calendar is loaded after the details (below), but it
+    // does not depend on them: start it now so it arrives with them. The later
+    // call gets this same request from the cache.
+    if (!gift && normalizedVirtualId === 0) {
+      cachedGet(
+        slotCalendarUrl(moment().format("YYYY-MM"), id, normalizedBundleId),
+      ).catch(() => null);
+    }
     const [{ data }, extrasResponse] = await Promise.all([
-      axiosInstance(
-        `/service-details?date=${moment(date).format(
-          "YYYY-MM-DD",
-        )}&service_id=${id}${normalizedVirtualId > 0 ? `&virtual_service_id=${normalizedVirtualId}` : ""}&all=${allService}&is_bundle=${normalizedBundleId > 0 ? true : false}&bundle_id=${normalizedBundleId}&gift=${gift ? true : false}`,
-        {
-          method: "get",
-        },
-      ),
-      axiosInstance(
+      cachedGet(detailsUrl),
+      cachedGet(
         `/extras?date=${moment(date).format(
           "YYYY-MM-DD",
         )}&service_id=${id}&all=${gift ? true : false}&bundle_id=${normalizedBundleId}&time_slot=${encodeURIComponent(extrasTimeSlot)}&selected_virtual_service_id=${normalizedVirtualId}`,
-        {
-          method: "get",
-        },
       ).catch(() => null),
     ]);
 
@@ -882,13 +894,10 @@ export default function Service(props) {
   ) => {
     const normalizedBundleId = normalizeBundleId(selectedBundleId);
     /* Slot availability calendar */
-    const { data: dataa } = await axiosInstance(
+    const { data: dataa } = await cachedGet(
       selectedVirtualId > 0
         ? `/service-details?service_id=${id}&virtual_service_id=${selectedVirtualId}&date=${moment.max(moment(`${monthYear}-01`), moment().startOf("day")).format("YYYY-MM-DD")}&gift=${gift ? true : false}`
-        : `/slot-availability-calendar?month=${monthYear}&service_id=${id}&is_bundle=${normalizedBundleId > 0 ? true : false}&bundle_id=${normalizedBundleId}`,
-      {
-        method: "get",
-      },
+        : slotCalendarUrl(monthYear, id, normalizedBundleId),
     );
 
     if (dataa?.data) {
@@ -1084,8 +1093,16 @@ export default function Service(props) {
       // Reset to current month
       return;
     }
-    dispatch(setLoading(true));
-    getslotavailabilitycalendar(`${e.year}-${month}`, serviceid);
+    const monthYear = `${e.year}-${month}`;
+    if (
+      virtualServiceId > 0 ||
+      !isCached(
+        slotCalendarUrl(monthYear, serviceid, normalizeBundleId(bundleId)),
+      )
+    ) {
+      dispatch(setLoading(true));
+    }
+    getslotavailabilitycalendar(monthYear, serviceid);
   };
 
   const dateTemplate = (dateMeta) => {
@@ -1707,7 +1724,7 @@ export default function Service(props) {
       return;
     }
 
-    const priceSelection = async () => {
+    const fetchPrice = async () => {
       const encodedComponentSlots = encodeURIComponent(
         JSON.stringify(selectedBundleComponentSlots),
       );
@@ -1733,12 +1750,15 @@ export default function Service(props) {
           },
         };
       }
+      return data;
+    };
+    const applyPrice = (data) => {
       cartupdate(data);
       dispatch(setTimeslot(""));
       dispatch(setCapacity(bundleQuantity));
       dispatch(setService(serviceid));
     };
-    await hasExtra(priceSelection);
+    await hasExtra({ fetchPrice, applyPrice });
   };
 
   const bookserviceRequest = async () => {
@@ -1781,7 +1801,7 @@ export default function Service(props) {
       return;
     }
 
-    const priceSelection = async () => {
+    const fetchPrice = async () => {
       const { data } = await axiosInstance(
         `/price-format?service_id=${
           productDetails.id
@@ -1790,12 +1810,15 @@ export default function Service(props) {
           method: "get",
         },
       );
+      return data;
+    };
+    const applyPrice = (data) => {
       cartupdate(data);
       dispatch(setTimeslot(slot));
       dispatch(setCapacity(book));
       dispatch(setService(serviceid));
     };
-    await hasExtra(priceSelection);
+    await hasExtra({ fetchPrice, applyPrice });
   };
 
   const cartupdate = (data) => {
@@ -2007,7 +2030,7 @@ export default function Service(props) {
       return;
     }
 
-    const priceSelection = async () => {
+    const fetchPrice = async () => {
       const { data } = await axiosInstance(
         `/price-format?service_id=${productDetails.id}&capacity=${giftQuantity}&date=${moment(
           date,
@@ -2018,13 +2041,15 @@ export default function Service(props) {
           method: "get",
         },
       );
-
+      return data;
+    };
+    const applyPrice = (data) => {
       cartupdate(data);
       dispatch(setTimeslot(""));
       dispatch(setCapacity(giftQuantity));
       dispatch(setService(serviceid));
     };
-    await hasExtra(priceSelection);
+    await hasExtra({ fetchPrice, applyPrice });
   };
 
   // After the service is chosen, /has-extra decides the order:
@@ -2033,8 +2058,11 @@ export default function Service(props) {
   //  - no extras: /addtocart first → price it → next step. If the server
   //               refuses, nothing is priced into the order summary and the
   //               popup stays open so another slot can be chosen.
-  // priceSelection runs /price-format for the chosen service and fills the cart.
-  const hasExtraRequest = async (priceSelection) => {
+  // fetchPrice runs /price-format for the chosen service; applyPrice puts the
+  // result in the cart. /price-format does not depend on /has-extra or
+  // /addtocart, so it starts together with /has-extra and its result is only
+  // applied once the order above allows it.
+  const hasExtraRequest = async ({ fetchPrice, applyPrice }) => {
     const selectedComponentSlot = selectedBundleComponentSlots.find(
       (component) => String(component.service_id) === String(serviceid),
     );
@@ -2042,28 +2070,47 @@ export default function Service(props) {
       ? ""
       : formatExtrasTimeSlot(bundleId > 0 ? selectedComponentSlot : slot);
     dispatch(setLoading(true));
-    const { data } = await axiosInstance(
+    // Never rejects, so an unused result can't become an unhandled rejection.
+    const pricePromise = fetchPrice().then(
+      (priceData) => ({ priceData }),
+      (priceError) => ({ priceError }),
+    );
+    const { data } = await cachedGet(
       `/has-extra?date=${moment(date).format(
         "YYYY-MM-DD",
       )}&service_id=${serviceid}&all=${gift ? true : false}&bundle_id=${bundleId}&time_slot=${encodeURIComponent(timeSlot)}&selected_virtual_service_id=${virtualServiceId}`,
-      {
-        method: "get",
-      },
     );
     if (data && data.status == 200) {
       dispatch(setHasExtras(Boolean(data.has_extra)));
       if (data.has_extra) {
-        await priceSelection();
+        const { priceData, priceError } = await pricePromise;
+        if (priceError) throw priceError;
+        applyPrice(priceData);
         setVisible(false);
         dispatch(setStep("extrastep"));
         dispatch(setLoading(false));
       } else {
-        if (!(await addtocart())) return;
-        try {
-          await priceSelection();
-        } catch (error) {
+        const added = await addtocart();
+        if (!added) return;
+        // /addtocart returns the booking's price (the amount checkout charges),
+        // so /price-format isn't waited for. Bundles still use /price-format:
+        // the summary needs its per-component bundle_items breakdown.
+        const bookingPricing =
+          bundleId === 0 && added?.pricing?.total_formated !== undefined
+            ? added.pricing
+            : null;
+        const { priceData, priceError } = bookingPricing
+          ? { priceData: { status: 200, data: bookingPricing } }
+          : await pricePromise;
+        if (priceError) {
           // Booked; only the order summary refresh failed.
-          console.error("Unable to update the order summary.", error);
+          console.error("Unable to update the order summary.", priceError);
+        } else {
+          try {
+            applyPrice(priceData);
+          } catch (error) {
+            console.error("Unable to update the order summary.", error);
+          }
         }
         setVisible(false);
         dispatch(setLoading(false));
@@ -2129,7 +2176,8 @@ export default function Service(props) {
     });
     if (data && data.status == 200 && data.data.booking_string) {
       dispatch(setBookingkey(data.data.booking_string));
-      return true;
+      // Truthy; carries data.pricing (the booking's price) when the API sends it.
+      return data.data;
     }
     Swal.fire({
       toast: true,
@@ -2959,7 +3007,7 @@ export default function Service(props) {
                                           inline
                                           value={date}
                                           onChange={(e) => {
-                                            dispatch(setDate(e.value));
+                                            dispatch(setDate(dayKey(e.value)));
                                             op.current.hide();
                                           }}
                                           dateTemplate={dateTemplate}
@@ -2978,7 +3026,7 @@ export default function Service(props) {
                                           inline
                                           value={date}
                                           onChange={(e) => {
-                                            dispatch(setDate(e.value));
+                                            dispatch(setDate(dayKey(e.value)));
                                             setCalendarVisible(false);
                                           }}
                                           dateTemplate={dateTemplate}

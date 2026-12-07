@@ -5,7 +5,11 @@ import "primereact/resources/themes/saga-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
 import Swal from "sweetalert2";
-import axiosInstance from "../Utils/Interceptor";
+import axiosInstance, {
+  cachedGet,
+  isCached,
+  SESSION_TTL,
+} from "../Utils/Interceptor";
 import useFetch from "../Utils/CustomHook";
 import PhoneInput from "react-phone-input-2";
 import "react-phone-input-2/lib/style.css";
@@ -233,11 +237,11 @@ export default function Checkout(props) {
     voucherDetail,
   ]);
 
+  // The checkout form's fields don't change during a visit: load them once.
   const getFieldsRequest = async () => {
-    dispatch(setLoading(true));
-    const { data } = await axiosInstance(`/get-fields`, {
-      method: "get",
-    });
+    const cached = isCached("/get-fields");
+    if (!cached) dispatch(setLoading(true));
+    const { data } = await cachedGet("/get-fields", { ttl: SESSION_TTL });
     if (data) {
       const fields = data.data; // Handle nested data structure
       if (Array.isArray(fields)) {
@@ -249,7 +253,7 @@ export default function Checkout(props) {
       }
     }
 
-    dispatch(setLoading(false));
+    if (!cached) dispatch(setLoading(false));
   };
 
   const getPaymentMethods = async () => {

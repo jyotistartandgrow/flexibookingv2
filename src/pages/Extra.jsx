@@ -4,7 +4,7 @@ import "primereact/resources/themes/saga-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
 import { Carousel } from "primereact/carousel";
-import axiosInstance from "../Utils/Interceptor";
+import axiosInstance, { cachedGet, isCached } from "../Utils/Interceptor";
 import moment from "moment";
 import {
   decodeHtml,
@@ -190,7 +190,11 @@ export default function Extra(props) {
     });
     setQuantities({});
     if (date && service) {
-      setLoadingske(true);
+      const extrasUrl = `/extras?date=${moment(date).format(
+        "YYYY-MM-DD",
+      )}&service_id=${service}&all=${gift ? true : false}&bundle_id=${selectedBundleId}&time_slot=${encodeURIComponent(extrasTimeSlot)}&selected_virtual_service_id=${selectedVirtualServiceId}`;
+      // Cached extras (e.g. editing them from checkout): no skeleton flash.
+      if (!isCached(extrasUrl)) setLoadingske(true);
       const showExtraError = (title) =>
         Swal.fire({
           toast: true,
@@ -202,14 +206,7 @@ export default function Extra(props) {
         });
       (async () => {
         try {
-          const { data } = await axiosInstance(
-            `/extras?date=${moment(date).format(
-              "YYYY-MM-DD",
-            )}&service_id=${service}&all=${gift ? true : false}&bundle_id=${selectedBundleId}&time_slot=${encodeURIComponent(extrasTimeSlot)}&selected_virtual_service_id=${selectedVirtualServiceId}`,
-            {
-              method: "get",
-            },
-          );
+          const { data } = await cachedGet(extrasUrl);
           if (data && data.status == 200) {
             const extraList = Array.isArray(data.data)
               ? data.data
@@ -452,9 +449,10 @@ export default function Extra(props) {
       .join(","),
   });
 
-  // Prices the booking with these extras and shows them in the order summary.
-  // Called only after /addtocart accepted them.
-  const priceCartWithExtras = async (selectedExtras) => {
+  // /price-format for the booking with these extras. Only a fallback: /addtocart
+  // returns the booking's price itself (data.pricing); an older API without it
+  // is priced here after /addtocart accepted the extras.
+  const fetchExtrasPrice = async (selectedExtras) => {
     const { extraIdStr, capacityStr, extraTypeStr } =
       getExtraParams(selectedExtras);
     const capacityArr = capacityStr ? capacityStr.split(",") : [];
@@ -464,7 +462,6 @@ export default function Extra(props) {
       JSON.stringify(selectedComponentSlots),
     );
 
-    dispatch(setLoading(true));
     const { data } = await axiosInstance(
       `/price-format?service_id=${cart.service[0].id}&capacity=${
         cart.service[0].capacity
@@ -475,13 +472,30 @@ export default function Extra(props) {
         method: "get",
       },
     );
+    return data;
+  };
+
+  const applyExtrasPrice = (selectedExtras, data) => {
+    // /addtocart pricing lists each extra with its line total; match by id and
+    // type. /price-format only has extra_total, in the order they were sent.
+    const pricedExtras = Array.isArray(data?.data?.extras)
+      ? data.data.extras
+      : [];
     const extraArr = selectedExtras.map(({ id, product, quantity }, key) => {
+      const extraType = product?.extra_type || "local";
+      const priced = pricedExtras.find(
+        (item) =>
+          String(item?.id) === String(id) &&
+          (item?.extra_type || "local") === extraType,
+      );
       return {
         id: parseInt(id),
         name: product?.extra_name,
         price: product?.price,
-        total: data?.data?.price,
-        total_formatted: data?.data?.extra_total[key],
+        total: priced ? priced.total : data?.data?.price,
+        total_formatted: priced
+          ? priced.total_formatted
+          : data?.data?.extra_total?.[key],
         slot: "",
         capacity: quantity,
         extra_type: product?.extra_type || "local",
@@ -533,13 +547,21 @@ export default function Extra(props) {
     // Add to cart first: if the server refuses the extras (e.g. two massages
     // sharing one resource pool slot), nothing is added to the order summary
     // and the chosen quantities stay so the visitor can adjust them.
-    if (!(await addtocart(extraIdStr, capacityStr, extraTypeStr))) return;
-    await updateSummaryAndContinue(selectedExtras);
+    const added = await addtocart(extraIdStr, capacityStr, extraTypeStr);
+    if (!added) return;
+    await updateSummaryAndContinue(selectedExtras, added.pricing);
   };
 
-  const updateSummaryAndContinue = async (selectedExtras) => {
+  // bookingPricing: the price /addtocart returned for the booking. Without it
+  // (older API) the summary is priced with /price-format.
+  const updateSummaryAndContinue = async (selectedExtras, bookingPricing) => {
     try {
-      await priceCartWithExtras(selectedExtras);
+      dispatch(setLoading(true));
+      const data =
+        bookingPricing?.total_formated !== undefined
+          ? { status: 200, data: bookingPricing }
+          : await fetchExtrasPrice(selectedExtras);
+      applyExtrasPrice(selectedExtras, data);
     } catch (error) {
       // The booking itself succeeded; only the summary refresh failed.
       console.error("Unable to update the order summary.", error);
@@ -549,7 +571,8 @@ export default function Extra(props) {
     goToNextStep();
   };
 
-  // Returns true when the server accepted the booking (and its extras).
+  // Truthy (the response data, with .pricing) when the server accepted the
+  // booking and its extras; false otherwise.
   const addtocart = async (extraIdParam, bookParam, extraTypesParam = null) => {
     try {
       return await addtocartRequest(extraIdParam, bookParam, extraTypesParam);
@@ -606,7 +629,8 @@ export default function Extra(props) {
       dispatch(setExtracapacity(bookParam));
       dispatch(setExtra(extraIdParam));
       dispatch(setBookingkey(data.data.booking_string));
-      return true;
+      // Truthy; carries data.pricing (the booking's price) when the API sends it.
+      return data.data;
     } else {
       Swal.fire({
         toast: true,
@@ -624,12 +648,14 @@ export default function Extra(props) {
   };
 
   const skipextra = async () => {
-    if (!(await addtocart(null, 0))) return;
-    setQuantities({});
     // Skip books no extras, so drop any left in the order summary (e.g. after
     // edit → Skip) and re-price it without them.
-    if (Array.isArray(cart.extra) && cart.extra.length > 0) {
-      await updateSummaryAndContinue([]);
+    const hadExtras = Array.isArray(cart.extra) && cart.extra.length > 0;
+    const added = await addtocart(null, 0);
+    if (!added) return;
+    setQuantities({});
+    if (hadExtras) {
+      await updateSummaryAndContinue([], added.pricing);
     } else {
       dispatch(setLoading(false));
       goToNextStep();

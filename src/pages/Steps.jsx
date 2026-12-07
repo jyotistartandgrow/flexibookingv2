@@ -15,7 +15,7 @@ import Commonbox from "../components/Commonbox";
 import logo from "../assets/logo.png";
 import { Toast } from "primereact/toast";
 import { Sidebar as Sidebarpanel } from "primereact/sidebar";
-import axiosInstance from "../Utils/Interceptor";
+import { cachedGet, SESSION_TTL } from "../Utils/Interceptor";
 import useDeviceType from "../Utils/useDeviceType";
 import { __ } from "../i18n";
 
@@ -54,7 +54,7 @@ export default function Steps({ type = "date", ...props }) {
 
   const getSettings = async () => {
     try {
-      const response = await axiosInstance.get("/settings");
+      const response = await cachedGet("/settings", { ttl: SESSION_TTL });
       const settings = response.data;
 
       // Set CSS custom property

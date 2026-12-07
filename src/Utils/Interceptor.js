@@ -141,4 +141,93 @@ axiosInstance.interceptors.response.use(
   },
 );
 
+// ---------------------------------------------------------------------------
+// GET response cache
+//
+// Same URL within the TTL → the stored response, without a request. Calls for
+// a URL already in flight share that request. Availability data (services,
+// service details, extras, slot calendars) is cached for AVAILABILITY_TTL; the
+// booking itself is always validated by /addtocart and /checkout on the server.
+// ---------------------------------------------------------------------------
+export const AVAILABILITY_TTL = 60 * 1000;
+export const SESSION_TTL = Infinity;
+
+const responseCache = new Map(); // url -> { expires, promise, settled }
+
+export const cachedGet = (url, { ttl = AVAILABILITY_TTL, ...config } = {}) => {
+  const now = Date.now();
+  const entry = responseCache.get(url);
+  if (entry && entry.expires > now) {
+    return entry.promise;
+  }
+
+  const promise = axiosInstance.get(url, config).then(
+    (response) => {
+      const current = responseCache.get(url);
+      if (current?.promise === promise) {
+        // A failed status in the body (status != 200) is not worth keeping.
+        const status = response?.data?.status;
+        if (status !== undefined && Number(status) !== 200) {
+          responseCache.delete(url);
+        } else {
+          current.settled = true;
+        }
+      }
+      return response;
+    },
+    (error) => {
+      if (responseCache.get(url)?.promise === promise) {
+        responseCache.delete(url);
+      }
+      throw error;
+    },
+  );
+  responseCache.set(url, { expires: now + ttl, promise, settled: false });
+  return promise;
+};
+
+// True when cachedGet(url) would answer at once from a stored response (not
+// one still in flight). Lets pages skip the loader for data they already have.
+export const isCached = (url) => {
+  const entry = responseCache.get(url);
+  return Boolean(entry && entry.settled && entry.expires > Date.now());
+};
+
+// Drop cached availability (everything with a finite TTL). Session data such
+// as /service-categories stays.
+export const clearAvailabilityCache = () => {
+  responseCache.forEach((entry, url) => {
+    if (entry.expires !== Infinity) responseCache.delete(url);
+  });
+};
+
+// A refused /addtocart (e.g. capacity taken meanwhile) or a placed order
+// means the cached availability is out of date.
+axiosInstance.interceptors.response.use(
+  (response) => {
+    const url = String(response?.config?.url || "");
+    const method = String(response?.config?.method || "").toLowerCase();
+    if (method === "post") {
+      // /addtocart answers status 200 even when it refuses the booking; only
+      // an accepted booking comes back with a booking_string.
+      const refused =
+        (response?.data?.status !== undefined &&
+          Number(response.data.status) !== 200) ||
+        !response?.data?.data?.booking_string;
+      if (
+        /\/checkout\b/.test(url) ||
+        (/\/addtocart\b/.test(url) && refused)
+      ) {
+        clearAvailabilityCache();
+      }
+    }
+    return response;
+  },
+  (error) => {
+    const url = String(error?.config?.url || "");
+    if (/\/(addtocart|checkout)\b/.test(url)) clearAvailabilityCache();
+    return Promise.reject(error);
+  },
+);
+
 export default axiosInstance;
