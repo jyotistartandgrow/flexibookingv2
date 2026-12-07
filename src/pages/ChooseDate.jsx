@@ -424,9 +424,8 @@ export default function ChooseDate(props) {
         </h1>
       )}
       <div id="fx-tab_nav">
-        {/* Booking / Gift tabs only in the gift shortcode; the date flow is
-            booking only, so it has no tab bar. */}
-        {isGiftShortcode && (
+        
+        {/* {isGiftShortcode && (
           <ul>
             <li>
               <a
@@ -447,7 +446,7 @@ export default function ChooseDate(props) {
               </a>
             </li>
           </ul>
-        )}
+        )} */}
 
         <div
           className={
