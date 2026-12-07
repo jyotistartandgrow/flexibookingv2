@@ -1229,4 +1229,14 @@
 .fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep.complete {
     width: 39%;
 }
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.customizestep.complete {
+    width: 56%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.checkoutstep.active {
+    left: 48%;
+    width: 41%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.checkoutstep.complete {
+    width: 41%;
+}
 }
