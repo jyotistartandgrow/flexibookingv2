@@ -1209,4 +1209,24 @@
 .fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep {
     width: 30%;
 }
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step {
+    padding-right: 16px;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep.active {
+    width: 36%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.servicesstep.complete {
+    width: 27%;
+    left: 5%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep.active {
+    width: 38%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.customizestep.active {
+       width: 43%;
+        left: 35%;
+}
+.fx-it .fx-stepper-tabstyle.fx-gift-step .step.extrastep.complete {
+    width: 39%;
+}
 }
