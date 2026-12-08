@@ -318,19 +318,19 @@ function PreviewCard({ active, font, firstName, lastName, message }) {
         )}
       </div>
       <div className="fx-preview-content" style={previewStyle}>
-        <h2>{translateDynamic(active.name)}</h2>
+        {/* <h2>{translateDynamic(active.name)}</h2> */}
         {active.year && <p className="fx-year">{active.year}</p>}
-        <h3>
+        {/* <h3>
           {[firstName, lastName].filter(Boolean).join(" ") || __("Recipient")}
-        </h3>
-        <div className="fx-preview-divider" />
+        </h3> */}
+        {/* <div className="fx-preview-divider" /> */}
         <p
           className="fx-preview-message"
           style={{ color: active.settings?.text_color || undefined }}
         >
           {message || __("Your personal message will appear here.")}
         </p>
-        <p className="fx-sender">{__("From Your Name")}</p>
+        {/* <p className="fx-sender">{__("From Your Name")}</p> */}
       </div>
     </div>
   );
