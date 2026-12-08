@@ -14,10 +14,14 @@ import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import Swal from "sweetalert2";
 import { __, sprintf, withElement, getLanguageClass } from "../i18n";
+import GiftCardSheet from "./GiftCardSheet";
+import { downloadGiftCardPdf } from "../Utils/giftCardPdf";
 
 export default function Thankyou() {
   const dispatch = useDispatch();
   const componentRef = useRef();
+  const giftCardRef = useRef();
+  const [giftCardBusy, setGiftCardBusy] = useState(false);
   const reduxBookingKey = useSelector((state) => state.step3.bookingkey);
   // Keep this receipt's key after app/reset clears the checkout state.
   const [bookingkey] = useState(() => reduxBookingKey);
@@ -195,6 +199,30 @@ export default function Thankyou() {
     pdf.save("download.pdf");
   };
 
+  const downloadGiftCard = async () => {
+    if (giftCardBusy) return;
+    setGiftCardBusy(true);
+    try {
+      const code = bookingData?.gift_card?.voucher_code || "";
+      await downloadGiftCardPdf(
+        giftCardRef.current,
+        code ? `gift-card-${code}.pdf` : "gift-card.pdf",
+      );
+    } catch (error) {
+      console.error("Unable to create the gift card", error);
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+        icon: "error",
+        title: __("Unable to download the gift card"),
+      });
+    } finally {
+      setGiftCardBusy(false);
+    }
+  };
+
   const sendEmail = async () => {
     if (!email) {
       Swal.fire({
@@ -286,8 +314,24 @@ export default function Thankyou() {
                 <span className="fx-thankubuttontext">{__("Download")}</span>{" "}
                 <i className="pi pi-download"></i>
               </button>
+              {bookingData?.gift_card && (
+                <button
+                  className="fx-btn-light"
+                  onClick={downloadGiftCard}
+                  disabled={giftCardBusy}
+                >
+                  {" "}
+                  <span className="fx-thankubuttontext">
+                    {__("Gift card")}
+                  </span>{" "}
+                  <i
+                    className={`pi ${giftCardBusy ? "pi-spin pi-spinner" : "pi-download"}`}
+                  ></i>
+                </button>
+              )}
             </div>
           </div>
+          <GiftCardSheet ref={giftCardRef} card={bookingData?.gift_card} />
           <div
             className="fx-confirm-right notranslate"
             ref={componentRef}

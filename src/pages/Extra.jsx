@@ -374,6 +374,14 @@ export default function Extra(props) {
   // (e.g. all massages: 1 place per slot), sent by /extras as resource_pools.
   // A pool's places left = the lowest any of its extras reports; once the
   // selected extras fill it, + is disabled on the others in that pool.
+  // Gift purchases book no slot yet: the voucher is redeemed into one slot
+  // later, so the limit is the pool's places per slot (total_capacity).
+  const poolPlaces = (pool) => {
+    if (!gift) return Math.max(0, Number(pool.capacity_left) || 0);
+    const total = Number(pool.total_capacity);
+    // Older API without total_capacity: don't limit gifts.
+    return Number.isFinite(total) && total > 0 ? total : Infinity;
+  };
   const poolLimits = {};
   products.forEach((product) =>
     (Array.isArray(product.resource_pools)
@@ -381,7 +389,7 @@ export default function Extra(props) {
       : []
     ).forEach((pool) => {
       const key = String(pool.id);
-      const left = Math.max(0, Number(pool.capacity_left) || 0);
+      const left = poolPlaces(pool);
       poolLimits[key] =
         key in poolLimits ? Math.min(poolLimits[key], left) : left;
     }),
@@ -399,9 +407,7 @@ export default function Extra(props) {
         (poolUsed[key] || 0) + quantity * (Number(pool.consumption) || 1);
     });
   });
-  // Gift purchases book no time, so pools don't limit them (like cap_left).
   const isPoolFull = (product) =>
-    !gift &&
     (Array.isArray(product?.resource_pools) ? product.resource_pools : []).some(
       (pool) =>
         (poolUsed[String(pool.id)] || 0) + (Number(pool.consumption) || 1) >
