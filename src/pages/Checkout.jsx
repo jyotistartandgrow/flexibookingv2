@@ -58,6 +58,59 @@ const DEFAULT_RECIPIENT_FIELDS = {
   postcode: { enabled: true, required: false },
 };
 
+// /checkout validation field names -> the receiver error keys and billing /
+// invoice fields of this form, so a server rejection highlights the right
+// input. The server keys errors by the form's field_key (billing_address_1)
+// or, for core-required data, by the field's mapping (customer.phone).
+const SERVER_RECEIVER_FIELDS = {
+  recipient_first_name: "firstName",
+  recipient_last_name: "lastName",
+  recipient_email: "email",
+  recipient_phone: "phoneNumber",
+  recipient_contact: "phoneNumber",
+  recipient_address: "address",
+  recipient_city: "city",
+  recipient_state: "state",
+  recipient_country: "country",
+  recipient_postcode: "postcode",
+  "gift_recipient.first_name": "firstName",
+  "gift_recipient.last_name": "lastName",
+  "gift_recipient.email": "email",
+  "gift_recipient.phone": "phoneNumber",
+  "gift_recipient.address": "address",
+  "gift_recipient.city": "city",
+  "gift_recipient.state": "state",
+  "gift_recipient.country": "country",
+  "gift_recipient.postcode": "postcode",
+};
+const SERVER_BILLING_FIELDS = {
+  billing_first_name: "sgbm_field_1",
+  billing_last_name: "sgbm_field_2",
+  billing_email: "sgbm_field_3",
+  billing_phone: "sgbm_field_4",
+  billing_contact: "sgbm_field_4",
+  billing_address: "sgbm_field_5",
+  billing_address_1: "sgbm_field_5",
+  billing_city: "sgbm_field_6",
+  billing_state: "sgbm_field_7",
+  billing_country: "sgbm_field_8",
+  billing_postcode: "sgbm_field_9",
+  "customer.first_name": "sgbm_field_1",
+  "customer.last_name": "sgbm_field_2",
+  "customer.email": "sgbm_field_3",
+  "customer.phone": "sgbm_field_4",
+  "billing.address_1": "sgbm_field_5",
+  "billing.city": "sgbm_field_6",
+  "billing.state": "sgbm_field_7",
+  "billing.country": "sgbm_field_8",
+  "billing.postcode": "sgbm_field_9",
+  // Invoice fields use the same names in billing_details and on this form.
+  invoice_company_name: "invoice_company_name",
+  invoice_vat_id: "invoice_vat_id",
+  invoice_company_address: "invoice_company_address",
+  invoice_company_country: "invoice_company_country",
+};
+
 const formatInternationalPhone = (value) => {
   const digits = String(value ?? "").replace(/\D/g, "");
   return digits ? `+${digits}` : "";
@@ -93,6 +146,11 @@ export default function Checkout(props) {
   const [rphoneValid, setRPhoneValid] = useState(true);
   const [errorlist, setErrorlist] = useState({});
   const [receiverErrors, setReceiverErrors] = useState({});
+  // Messages /checkout gave for fields it refused, shown under those fields
+  // instead of the default text. Keys: sgbm_field_N (billing), receiver
+  // error keys (firstName, phoneNumber, ...) for the gift receiver.
+  const [serverBillingMessages, setServerBillingMessages] = useState({});
+  const [serverReceiverMessages, setServerReceiverMessages] = useState({});
   // Forms > Gift Recipient settings: which recipient fields show / are required.
   const [recipientFields, setRecipientFields] = useState(
     DEFAULT_RECIPIENT_FIELDS,
@@ -120,7 +178,12 @@ export default function Checkout(props) {
 
   useEffect(() => {
     setErrorlist({});
+    setServerBillingMessages({});
   }, [billdata]);
+
+  useEffect(() => {
+    setServerReceiverMessages({});
+  }, [receiverInfo]);
 
   useEffect(() => {
     if (step != "checkoutstep") {
@@ -377,6 +440,8 @@ export default function Checkout(props) {
   };
 
   const checkoutRequest = async () => {
+    setServerBillingMessages({});
+    setServerReceiverMessages({});
     if (!selectedPaymentCard) {
       Swal.fire({
         toast: true,
@@ -576,7 +641,18 @@ export default function Checkout(props) {
           : "",
       recipient_contact:
         gift && !opendatepurchase
-          ? formatInternationalPhone(receiverInfo.phoneNumber)
+          ? (() => {
+              // An untouched phone input still holds the dial code: send
+              // nothing rather than "+39", which the server rejects.
+              const digits = String(receiverInfo.phoneNumber || "").replace(
+                /\D/g,
+                "",
+              );
+              return digits &&
+                digits !== String(selectedCountry?.dialCode || "")
+                ? formatInternationalPhone(digits)
+                : "";
+            })()
           : "",
       recipient_address:
         gift && !opendatepurchase ? (receiverInfo.address ?? "") : "",
@@ -618,6 +694,16 @@ export default function Checkout(props) {
       sgbm_field_4: formatInternationalPhone(billdata.sgbm_field_4),
       country_code: billdata.sgbm_field_8,
     };
+    // Invoice details typed before the invoice option was switched off are
+    // not sent: the server checks them whenever request_invoice is set.
+    if (!invoice) {
+      [
+        "invoice_company_name",
+        "invoice_vat_id",
+        "invoice_company_address",
+        "invoice_company_country",
+      ].forEach((key) => delete billingDataForRequest[key]);
+    }
 
     const { data } = await axiosInstance.post(`/checkout`, {
       booking_data: bookingkey,
@@ -625,6 +711,7 @@ export default function Checkout(props) {
       payment_mode: selectedPaymentCard.choice,
       payment_gateway: selectedPaymentCard.gateway,
       billing_details: billingDataForRequest,
+      request_invoice: Boolean(invoice),
       shipping_details: {
         shipping_first_name: "",
         shipping_last_name: "",
@@ -688,16 +775,7 @@ export default function Checkout(props) {
         dispatch(setStep("paymentstep"));
       }
     } else {
-      Swal.fire({
-        toast: true,
-        position: "top-end", // or 'bottom-end', 'top-start', etc.
-        showConfirmButton: false,
-        timer: 3000, // auto-close after 3 seconds
-        icon: "error", // 'success', 'error', 'warning', 'info', 'question'
-        titleText: toPlainText(
-          data?.message ?? __("There is some error , please try again"),
-        ),
-      });
+      showCheckoutError(data);
       if (data?.message == "Error Fetching Booking Information !!") {
         Swal.fire({
           icon: "error",
@@ -710,6 +788,72 @@ export default function Checkout(props) {
     }
     dispatch(setLoading(false));
   };
+  // A refused /checkout: highlight the fields the server names (validation.fields)
+  // and show its messages, so the visitor knows what to fix.
+  const showCheckoutError = (data) => {
+    const body = data?.data && typeof data.data === "object" ? data.data : {};
+    // { data: { validation: { fields } } } from /checkout, or
+    // { data: { fields } } from a WordPress REST error.
+    const rawFields = body.validation?.fields ?? body.fields;
+    const fields =
+      rawFields && typeof rawFields === "object" && !Array.isArray(rawFields)
+        ? rawFields
+        : {};
+    const receiverFlags = {};
+    const billingFlags = {};
+    const receiverMessages = {};
+    const billingMessages = {};
+    Object.entries(fields).forEach(([name, text]) => {
+      const message =
+        typeof text === "string" && text.trim() ? toPlainText(text) : "";
+      if (SERVER_RECEIVER_FIELDS[name]) {
+        receiverFlags[SERVER_RECEIVER_FIELDS[name]] = true;
+        if (message) receiverMessages[SERVER_RECEIVER_FIELDS[name]] = message;
+      } else if (SERVER_BILLING_FIELDS[name]) {
+        billingFlags[SERVER_BILLING_FIELDS[name]] = true;
+        if (message) billingMessages[SERVER_BILLING_FIELDS[name]] = message;
+      }
+    });
+    if (Object.keys(receiverFlags).length) {
+      setReceiverErrors((prev) => ({ ...prev, ...receiverFlags }));
+    }
+    if (Object.keys(billingFlags).length) {
+      setErrorlist(billingFlags);
+    }
+    // Set after the error flags: the effects that clear these run on input
+    // changes only, not on this update.
+    setServerReceiverMessages(receiverMessages);
+    setServerBillingMessages(billingMessages);
+
+    const summary =
+      data?.message ||
+      body.data?.message ||
+      body.message ||
+      __("There is some error , please try again");
+    const details = Object.values(fields)
+      .filter((text) => typeof text === "string" && text.trim())
+      .map((text) => toPlainText(text));
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      showConfirmButton: false,
+      showCloseButton: true,
+      // Long enough to read the field messages.
+      timer: details.length ? 8000 : 5000,
+      timerProgressBar: true,
+      icon: "error",
+      titleText: toPlainText(summary),
+      ...(details.length ? { text: details.join("\n") } : {}),
+    });
+
+    // Bring the first highlighted field into view.
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(".fx-checkoutpage .fx-invalid")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+
   // A rejected request would otherwise leave the fullscreen loader on forever.
   const guardRequest =
     (request, fallbackMessage) =>
@@ -739,10 +883,28 @@ export default function Checkout(props) {
     __("Unable to load checkout fields"),
   );
   const getState = guardRequest(getStateRequest, __("Unable to load states"));
-  const checkout = guardRequest(
-    checkoutRequest,
-    __("Unable to complete checkout, please try again"),
-  );
+  // Like guardRequest, but an HTTP error body (e.g. a 422 with
+  // validation.fields) is shown field by field as well.
+  const checkout = async (...args) => {
+    try {
+      return await checkoutRequest(...args);
+    } catch (error) {
+      console.error("Unable to complete checkout", error);
+      dispatch(setLoading(false));
+      const body = error?.data ?? error?.response?.data;
+      showCheckoutError(
+        body && typeof body === "object"
+          ? {
+              ...body,
+              message:
+                body.message ||
+                __("Unable to complete checkout, please try again"),
+            }
+          : { message: __("Unable to complete checkout, please try again") },
+      );
+      return undefined;
+    }
+  };
 
   return (
     <div
@@ -771,7 +933,9 @@ export default function Checkout(props) {
               }
             />
             {errorlist.sgbm_field_1 && (
-              <span class="fx-errortext">{__("Enter First Name")}</span>
+              <span class="fx-errortext">
+                {serverBillingMessages.sgbm_field_1 || __("Enter First Name")}
+              </span>
             )}
           </div>
           <div
@@ -782,10 +946,16 @@ export default function Checkout(props) {
               type="text"
               placeholder={__("Last Name")}
               value={billdata.sgbm_field_2 || ""}
+              className={errorlist.sgbm_field_2 ? "fx-invalid" : ""}
               onChange={(e) =>
                 setBilldata({ ...billdata, sgbm_field_2: e.target.value })
               }
             />
+            {errorlist.sgbm_field_2 && (
+              <span class="fx-errortext">
+                {serverBillingMessages.sgbm_field_2 || __("Enter Last Name")}
+              </span>
+            )}
           </div>
         </div>
         <div className="fx-inputgroup">
@@ -811,7 +981,8 @@ export default function Checkout(props) {
             />
             {errorlist.sgbm_field_3 && (
               <span class="fx-errortext">
-                {__("Enter a valid email address")}
+                {serverBillingMessages.sgbm_field_3 ||
+                  __("Enter a valid email address")}
               </span>
             )}
           </div>
@@ -848,7 +1019,8 @@ export default function Checkout(props) {
               />
               {errorlist.sgbm_field_4 && (
                 <span class="fx-errortext">
-                  {__("Enter a valid phone number for the selected country")}
+                  {serverBillingMessages.sgbm_field_4 ||
+                    __("Enter a valid phone number for the selected country")}
                 </span>
               )}
             </div>
@@ -871,7 +1043,9 @@ export default function Checkout(props) {
               }
             />
             {errorlist.sgbm_field_5 && (
-              <span class="fx-errortext">{__("Enter Address")}</span>
+              <span class="fx-errortext">
+                {serverBillingMessages.sgbm_field_5 || __("Enter Address")}
+              </span>
             )}
           </div>
         </div>
@@ -902,7 +1076,9 @@ export default function Checkout(props) {
                 ))}
             </select>
             {errorlist.sgbm_field_8 && (
-              <span class="fx-errortext">{__("Enter Country")}</span>
+              <span class="fx-errortext">
+                {serverBillingMessages.sgbm_field_8 || __("Enter Country")}
+              </span>
             )}
           </div>
           <div
@@ -925,7 +1101,9 @@ export default function Checkout(props) {
                 ))}
             </select>
             {errorlist.sgbm_field_7 && (
-              <span class="fx-errortext">{__("Enter State")}</span>
+              <span class="fx-errortext">
+                {serverBillingMessages.sgbm_field_7 || __("Enter State")}
+              </span>
             )}
           </div>
         </div>
@@ -944,7 +1122,9 @@ export default function Checkout(props) {
               }
             />
             {errorlist.sgbm_field_6 && (
-              <span class="fx-errortext">{__("Enter City")}</span>
+              <span class="fx-errortext">
+                {serverBillingMessages.sgbm_field_6 || __("Enter City")}
+              </span>
             )}
           </div>
           <div
@@ -961,7 +1141,9 @@ export default function Checkout(props) {
               }
             />
             {errorlist.sgbm_field_9 && (
-              <span class="fx-errortext">{__("Enter Postcode")}</span>
+              <span class="fx-errortext">
+                {serverBillingMessages.sgbm_field_9 || __("Enter Postcode")}
+              </span>
             )}
           </div>
         </div>
@@ -982,7 +1164,9 @@ export default function Checkout(props) {
               }
             />
             {errorlist.sgbm_field_10 && (
-              <span class="fx-errortext">{__("Enter Order Notes")}</span>
+              <span class="fx-errortext">
+                {serverBillingMessages.sgbm_field_10 || __("Enter Order Notes")}
+              </span>
             )}
           </div>
         </div>
@@ -1029,7 +1213,8 @@ export default function Checkout(props) {
                     ></input>
                     {receiverErrors.firstName && (
                       <span className="fx-errortext">
-                        {__("Enter First Name")}
+                        {serverReceiverMessages.firstName ||
+                          __("Enter First Name")}
                       </span>
                     )}
                   </div>
@@ -1059,7 +1244,8 @@ export default function Checkout(props) {
                     ></input>
                     {receiverErrors.lastName && (
                       <span className="fx-errortext">
-                        {__("Enter Last Name")}
+                        {serverReceiverMessages.lastName ||
+                          __("Enter Last Name")}
                       </span>
                     )}
                   </div>
@@ -1095,7 +1281,8 @@ export default function Checkout(props) {
                     ></input>
                     {receiverErrors.email && (
                       <span class="fx-errortext">
-                        {__("Enter a valid email address")}
+                        {serverReceiverMessages.email ||
+                          __("Enter a valid email address")}
                       </span>
                     )}
                   </div>
@@ -1133,6 +1320,12 @@ export default function Checkout(props) {
                               phoneNumber: false,
                             }));
                           }
+                          if (isValid && receiverErrors.phoneNumber) {
+                            setReceiverErrors((prev) => ({
+                              ...prev,
+                              phoneNumber: false,
+                            }));
+                          }
                         }}
                         onBlur={() => {
                           const isValid = validatePhoneForCountry(
@@ -1153,9 +1346,10 @@ export default function Checkout(props) {
                       />
                       {receiverErrors.phoneNumber && (
                         <span className="fx-errortext">
-                          {__(
-                            "Enter a valid phone number for the selected country",
-                          )}
+                          {serverReceiverMessages.phoneNumber ||
+                            __(
+                              "Enter a valid phone number for the selected country",
+                            )}
                         </span>
                       )}
                     </div>
@@ -1181,7 +1375,7 @@ export default function Checkout(props) {
                     />
                     {receiverErrors.address && (
                       <span className="fx-errortext">
-                        {__("Enter Address")}
+                        {serverReceiverMessages.address || __("Enter Address")}
                       </span>
                     )}
                   </div>
@@ -1216,7 +1410,7 @@ export default function Checkout(props) {
                     </select>
                     {receiverErrors.country && (
                       <span className="fx-errortext">
-                        {__("Enter Country")}
+                        {serverReceiverMessages.country || __("Enter Country")}
                       </span>
                     )}
                   </div>
@@ -1243,7 +1437,9 @@ export default function Checkout(props) {
                         ))}
                     </select>
                     {receiverErrors.state && (
-                      <span className="fx-errortext">{__("Enter State")}</span>
+                      <span className="fx-errortext">
+                        {serverReceiverMessages.state || __("Enter State")}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -1262,7 +1458,9 @@ export default function Checkout(props) {
                       }
                     />
                     {receiverErrors.city && (
-                      <span className="fx-errortext">{__("Enter City")}</span>
+                      <span className="fx-errortext">
+                        {serverReceiverMessages.city || __("Enter City")}
+                      </span>
                     )}
                   </div>
                   <div
@@ -1285,7 +1483,8 @@ export default function Checkout(props) {
                     />
                     {receiverErrors.postcode && (
                       <span className="fx-errortext">
-                        {__("Enter Postcode")}
+                        {serverReceiverMessages.postcode ||
+                          __("Enter Postcode")}
                       </span>
                     )}
                   </div>
@@ -1427,7 +1626,8 @@ export default function Checkout(props) {
                 />
                 {errorlist.invoice_company_name && (
                   <span className="fx-errortext">
-                    {__("Enter Company Name")}
+                    {serverBillingMessages.invoice_company_name ||
+                      __("Enter Company Name")}
                   </span>
                 )}
               </div>
@@ -1443,7 +1643,9 @@ export default function Checkout(props) {
                   }
                 />
                 {errorlist.invoice_vat_id && (
-                  <span className="fx-errortext">{__("Enter VAT ID")}</span>
+                  <span className="fx-errortext">
+                    {serverBillingMessages.invoice_vat_id || __("Enter VAT ID")}
+                  </span>
                 )}
               </div>
             </div>
@@ -1468,7 +1670,8 @@ export default function Checkout(props) {
                 />
                 {errorlist.invoice_company_address && (
                   <span className="fx-errortext">
-                    {__("Enter Company Address")}
+                    {serverBillingMessages.invoice_company_address ||
+                      __("Enter Company Address")}
                   </span>
                 )}
               </div>
@@ -1498,7 +1701,8 @@ export default function Checkout(props) {
                 </select>
                 {errorlist.invoice_company_country && (
                   <span className="fx-errortext">
-                    {__("Select Company Country")}
+                    {serverBillingMessages.invoice_company_country ||
+                      __("Select Company Country")}
                   </span>
                 )}
               </div>
