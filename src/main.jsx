@@ -136,16 +136,19 @@ function mountReactApp(id, initialRoute, isNewSession) {
   const hasSavedBooking = Boolean(
     storage.get(`persist:${PERSIST_PREFIX}${id}`),
   );
-  const { store, persistor } = createBookingStore(id);
+  // The flow this shortcode is; app/reset returns the store to it.
+  const isOpenDatePurchase = id === "react_sgbm_open_date_purchase";
+  const flow = {
+    gift: id === "react_sgbm_starting_gift" || isOpenDatePurchase,
+    opendatepurchase: isOpenDatePurchase,
+  };
+  const { store, persistor } = createBookingStore(id, flow);
 
   // Only seed the gift flag for a fresh session. On a reload of the same flow
   // the persisted value (e.g. the user switched to the Gift tab) must survive.
   if (isNewSession || !hasSavedBooking) {
-    const isOpenDatePurchase = id === "react_sgbm_open_date_purchase";
-    store.dispatch(
-      setGift(id === "react_sgbm_starting_gift" || isOpenDatePurchase),
-    );
-    store.dispatch(setOpenDatePurchase(isOpenDatePurchase));
+    store.dispatch(setGift(flow.gift));
+    store.dispatch(setOpenDatePurchase(flow.opendatepurchase));
   }
 
   const props = {

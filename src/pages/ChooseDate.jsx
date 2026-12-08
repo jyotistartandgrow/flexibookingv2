@@ -121,6 +121,16 @@ export default function ChooseDate(props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isGiftShortcode, gift]);
 
+  // Gift shortcode: always the gift flow. Repairs a saved session that lost
+  // the flag (older builds reset it to the date flow on the thank-you page).
+  useEffect(() => {
+    if (!isGiftShortcode || gift) return;
+    dispatch(setGift(true));
+    setIsVisible("gift");
+    if (!date) dispatch(setDate(giftDefaultDate()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGiftShortcode, gift]);
+
   // A different date invalidates everything booked after the date step
   // (cart, booking key, checkout session), so drop it.
   const clearBookingProgress = () => {
