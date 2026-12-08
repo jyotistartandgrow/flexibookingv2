@@ -43,6 +43,21 @@ import CouponSection from "./CouponSection";
 import { useRegionalPreferences } from "../Utils/regionalPreferences";
 import { __, sprintf, withElement } from "../i18n";
 
+// Gift recipient field settings used until /gift-recipient-fields answers (or
+// if it fails): the backend's defaults, where every field is shown and only
+// the first name and email are required.
+const DEFAULT_RECIPIENT_FIELDS = {
+  first_name: { enabled: true, required: true },
+  last_name: { enabled: true, required: false },
+  email: { enabled: true, required: true },
+  phone: { enabled: true, required: false },
+  address: { enabled: true, required: false },
+  city: { enabled: true, required: false },
+  state: { enabled: true, required: false },
+  country: { enabled: true, required: false },
+  postcode: { enabled: true, required: false },
+};
+
 const formatInternationalPhone = (value) => {
   const digits = String(value ?? "").replace(/\D/g, "");
   return digits ? `+${digits}` : "";
@@ -78,6 +93,12 @@ export default function Checkout(props) {
   const [rphoneValid, setRPhoneValid] = useState(true);
   const [errorlist, setErrorlist] = useState({});
   const [receiverErrors, setReceiverErrors] = useState({});
+  // Forms > Gift Recipient settings: which recipient fields show / are required.
+  const [recipientFields, setRecipientFields] = useState(
+    DEFAULT_RECIPIENT_FIELDS,
+  );
+  const recipientField = (key) =>
+    recipientFields[key] || DEFAULT_RECIPIENT_FIELDS[key];
   const [configuredFields, setVisibleField] = useState({});
   const visibleField = props.redeemBooking
     ? {
@@ -106,6 +127,7 @@ export default function Checkout(props) {
       return;
     }
     getFields();
+    getRecipientFields();
   }, [step]);
 
   useEffect(() => {
@@ -237,6 +259,21 @@ export default function Checkout(props) {
     voucherDetail,
   ]);
 
+  // Gift Recipient form settings. Not critical: on failure the defaults stay.
+  const getRecipientFields = async () => {
+    try {
+      const { data } = await cachedGet("/gift-recipient-fields", {
+        ttl: SESSION_TTL,
+      });
+      const fields = data?.data;
+      if (fields && typeof fields === "object" && !Array.isArray(fields)) {
+        setRecipientFields({ ...DEFAULT_RECIPIENT_FIELDS, ...fields });
+      }
+    } catch (error) {
+      console.error("Unable to load gift recipient fields", error);
+    }
+  };
+
   // The checkout form's fields don't change during a visit: load them once.
   const getFieldsRequest = async () => {
     const cached = isCached("/get-fields");
@@ -356,27 +393,60 @@ export default function Checkout(props) {
     if (gift && !opendatepurchase) {
       const errors = {};
 
-      if (!receiverInfo.email || !validateEmail(receiverInfo.email)) {
+      // Shown / required per the Gift Recipient form settings
+      // (/gift-recipient-fields). First name and email are always required.
+      const isBlank = (value) => !String(value || "").trim();
+      const requiredBlank = (key, value) =>
+        recipientField(key).enabled &&
+        recipientField(key).required &&
+        isBlank(value);
+
+      if (requiredBlank("first_name", receiverInfo.firstName)) {
+        errors.firstName = true;
+      }
+      if (requiredBlank("last_name", receiverInfo.lastName)) {
+        errors.lastName = true;
+      }
+
+      if (
+        recipientField("email").enabled &&
+        (recipientField("email").required || !isBlank(receiverInfo.email)) &&
+        !validateEmail(receiverInfo.email || "")
+      ) {
         errors.email = true;
       }
 
-      if (!rphoneValid) {
-        errors.phoneNumber = true;
+      if (recipientField("phone").enabled) {
+        // The phone input holds the dial code even when no number is typed.
+        const phoneDigits = String(receiverInfo.phoneNumber || "").replace(
+          /\D/g,
+          "",
+        );
+        const dialCode = String(selectedCountry?.dialCode || "");
+        const phoneBlank = !phoneDigits || phoneDigits === dialCode;
+        if (
+          (recipientField("phone").required && phoneBlank) ||
+          (!phoneBlank && !rphoneValid)
+        ) {
+          errors.phoneNumber = true;
+        }
       }
 
-      if (!String(receiverInfo.address || "").trim()) {
+      if (requiredBlank("address", receiverInfo.address)) {
         errors.address = true;
       }
-      if (!receiverInfo.country) {
+      if (requiredBlank("country", receiverInfo.country)) {
         errors.country = true;
       }
-      if (!receiverInfo.state) {
+      if (requiredBlank("state", receiverInfo.state)) {
         errors.state = true;
       }
-      if (!String(receiverInfo.city || "").trim()) {
+      if (requiredBlank("city", receiverInfo.city)) {
         errors.city = true;
       }
-      if (!String(receiverInfo.postcode || receiverInfo.zip || "").trim()) {
+      if (
+        requiredBlank("postcode", receiverInfo.postcode || receiverInfo.zip)
+      ) {
         errors.postcode = true;
       }
 
@@ -933,41 +1003,71 @@ export default function Checkout(props) {
               </div>
               <div className="fx-commoninput">
                 <div class="fx-inputgroup">
-                  <div class="fx-element-box">
+                  <div
+                    className={`fx-element-box ${recipientField("first_name").enabled ? "" : "fx-hidden"}`}
+                  >
                     <label>{__("First Name")}</label>
                     <input
                       placeholder={__("First Name")}
                       type="text"
                       value={receiverInfo.firstName}
-                      onBlur={(e) =>
+                      className={receiverErrors.firstName ? "fx-invalid" : ""}
+                      onBlur={(e) => {
                         dispatch(
                           setReceiverInfo({
                             ...receiverInfo,
                             firstName: e.target.value,
                           }),
-                        )
-                      }
+                        );
+                        if (e.target.value.trim() && receiverErrors.firstName) {
+                          setReceiverErrors({
+                            ...receiverErrors,
+                            firstName: false,
+                          });
+                        }
+                      }}
                     ></input>
+                    {receiverErrors.firstName && (
+                      <span className="fx-errortext">
+                        {__("Enter First Name")}
+                      </span>
+                    )}
                   </div>
-                  <div class="fx-element-box">
+                  <div
+                    className={`fx-element-box ${recipientField("last_name").enabled ? "" : "fx-hidden"}`}
+                  >
                     <label>{__("Last Name")}</label>
                     <input
                       placeholder={__("Last Name")}
                       type="text"
                       value={receiverInfo.lastName}
-                      onBlur={(e) =>
+                      className={receiverErrors.lastName ? "fx-invalid" : ""}
+                      onBlur={(e) => {
                         dispatch(
                           setReceiverInfo({
                             ...receiverInfo,
                             lastName: e.target.value,
                           }),
-                        )
-                      }
+                        );
+                        if (e.target.value.trim() && receiverErrors.lastName) {
+                          setReceiverErrors({
+                            ...receiverErrors,
+                            lastName: false,
+                          });
+                        }
+                      }}
                     ></input>
+                    {receiverErrors.lastName && (
+                      <span className="fx-errortext">
+                        {__("Enter Last Name")}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div class="fx-inputgroup">
-                  <div class="fx-element-box">
+                  <div
+                    className={`fx-element-box ${recipientField("email").enabled ? "" : "fx-hidden"}`}
+                  >
                     <label>{__("Email")}</label>
                     <input
                       placeholder={__("Email")}
@@ -999,7 +1099,9 @@ export default function Checkout(props) {
                       </span>
                     )}
                   </div>
-                  <div class="fx-element-box">
+                  <div
+                    className={`fx-element-box ${recipientField("phone").enabled ? "" : "fx-hidden"}`}
+                  >
                     <label>{__("Phone Number")}</label>
                     <div className="fx-phone-input">
                       <PhoneInput
@@ -1060,7 +1162,9 @@ export default function Checkout(props) {
                   </div>
                 </div>
                 <div className="fx-inputgroup">
-                  <div className="fx-element-box">
+                  <div
+                    className={`fx-element-box ${recipientField("address").enabled ? "" : "fx-hidden"}`}
+                  >
                     <label>{__("Address")}</label>
                     <input
                       placeholder={__("Address")}
@@ -1083,7 +1187,9 @@ export default function Checkout(props) {
                   </div>
                 </div>
                 <div className="fx-inputgroup">
-                  <div className="fx-element-box fx-selectwrapper">
+                  <div
+                    className={`fx-element-box fx-selectwrapper ${recipientField("country").enabled ? "" : "fx-hidden"}`}
+                  >
                     <label>{__("Country")}</label>
                     <select
                       value={receiverInfo.country || ""}
@@ -1114,7 +1220,9 @@ export default function Checkout(props) {
                       </span>
                     )}
                   </div>
-                  <div className="fx-element-box fx-selectwrapper">
+                  <div
+                    className={`fx-element-box fx-selectwrapper ${recipientField("state").enabled ? "" : "fx-hidden"}`}
+                  >
                     <label>{__("State")}</label>
                     <select
                       value={receiverInfo.state || ""}
@@ -1140,7 +1248,9 @@ export default function Checkout(props) {
                   </div>
                 </div>
                 <div className="fx-inputgroup">
-                  <div className="fx-element-box">
+                  <div
+                    className={`fx-element-box ${recipientField("city").enabled ? "" : "fx-hidden"}`}
+                  >
                     <label>{__("City")}</label>
                     <input
                       placeholder={__("City")}
@@ -1155,7 +1265,9 @@ export default function Checkout(props) {
                       <span className="fx-errortext">{__("Enter City")}</span>
                     )}
                   </div>
-                  <div className="fx-element-box">
+                  <div
+                    className={`fx-element-box ${recipientField("postcode").enabled ? "" : "fx-hidden"}`}
+                  >
                     <label>{__("Postcode")}</label>
                     <input
                       placeholder={__("Postcode")}
