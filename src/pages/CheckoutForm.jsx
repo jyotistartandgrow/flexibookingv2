@@ -18,6 +18,7 @@ import CountdownTimer from "./CountdownTimer";
 import { useNavigate } from "react-router-dom";
 import moment from "moment";
 import { __, sprintf } from "../i18n";
+import { useRegionalPreferences } from "../Utils/regionalPreferences";
 
 // A PaymentIntent that reached one of these is paid for as far as the booking
 // is concerned (`requires_capture` = authorised, captured later by the server).
@@ -52,6 +53,37 @@ const extractClientSecret = (payload) => {
   return value.includes("_secret_") ? value : "";
 };
 
+// Stripe billing_details from the checkout's billing fields (saved as
+// step4.billingDetails): sgbm_field_1/2 first/last name, 3 email, 4 phone,
+// 5 address, 6 city, 7 state, 8 country, 9 postcode. Empty values are left
+// out. Stripe needs a name and address on the payment method for e.g.
+// India-registered accounts charging foreign cards (export rules).
+const toStripeBillingDetails = (billing = {}, fallbackCountry = "") => {
+  const clean = (value) => String(value ?? "").trim() || undefined;
+  const phone = clean(billing.sgbm_field_4);
+  const address = {
+    line1: clean(billing.sgbm_field_5),
+    city: clean(billing.sgbm_field_6),
+    state: clean(billing.sgbm_field_7),
+    postal_code: clean(billing.sgbm_field_9),
+    country: clean(billing.sgbm_field_8 || fallbackCountry)?.toUpperCase(),
+  };
+  const details = {
+    name: clean(
+      [billing.sgbm_field_1, billing.sgbm_field_2]
+        .map((part) => String(part ?? "").trim())
+        .filter(Boolean)
+        .join(" "),
+    ),
+    email: clean(billing.sgbm_field_3),
+    phone: phone && !phone.startsWith("+") ? `+${phone}` : phone,
+    address: Object.values(address).some(Boolean) ? address : undefined,
+  };
+  return Object.fromEntries(
+    Object.entries(details).filter(([, value]) => value !== undefined),
+  );
+};
+
 export default function CheckoutForm() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -76,6 +108,8 @@ export default function CheckoutForm() {
   );
   const voucherDetail = useSelector((state) => state.step3.voucherdetail);
   const billingDetails = useSelector((state) => state.step4.billingDetails);
+  // Defaults from /settings regional_preferences (country).
+  const { country: siteCountry } = useRegionalPreferences();
 
   //const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -145,6 +179,7 @@ export default function CheckoutForm() {
       const { error, paymentMethod } = await stripe.createPaymentMethod({
         type: "card",
         card: cardElement,
+        billing_details: toStripeBillingDetails(billingDetails, siteCountry),
       });
 
       if (error) {

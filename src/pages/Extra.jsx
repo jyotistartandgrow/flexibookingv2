@@ -91,12 +91,37 @@ export default function Extra(props) {
   // the cart's prices change (that reset every quantity to 0 mid-step).
   const cartRef = useRef(cart);
   cartRef.current = cart;
+
   const gift = useSelector((state) => state.step1.gift);
   const openDatePurchase = useSelector((state) => state.step1.opendatepurchase);
 
   const [products, setProductsArr] = useState([]);
   const [isVisible, setIsVisible] = useState("grid");
   const [quantities, setQuantities] = useState({});
+
+  // An extra deleted from the order summary while this page is open (the step
+  // doesn't change, so the list isn't reloaded): drop it from the chosen
+  // quantities too, so its card goes back to 0. Other unsaved choices stay.
+  const cartExtraIds = (Array.isArray(cart?.extra) ? cart.extra : [])
+    .map((item) => String(item?.id ?? ""))
+    .filter(Boolean)
+    .sort()
+    .join(",");
+  const prevCartExtraIdsRef = useRef(cartExtraIds);
+  useEffect(() => {
+    const previous = prevCartExtraIdsRef.current
+      ? prevCartExtraIdsRef.current.split(",")
+      : [];
+    prevCartExtraIdsRef.current = cartExtraIds;
+    const current = new Set(cartExtraIds ? cartExtraIds.split(",") : []);
+    const removed = previous.filter((id) => !current.has(id));
+    if (!removed.length) return;
+    setQuantities((prev) => {
+      const next = { ...prev };
+      removed.forEach((id) => delete next[id]);
+      return next;
+    });
+  }, [cartExtraIds]);
   const [skeloading, setLoadingske] = useState(true);
 
   const selectedServiceOptionId = cart?.service_option
