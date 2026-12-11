@@ -539,6 +539,9 @@ export default function Customize() {
     availableTemplates[0] ||
     fallbackTemplates[0];
   const visibleTemplates = availableTemplates;
+  // Show the card only for a template loaded from the API: while occasions /
+  // templates load (or if none exist) it would show the built-in fallback.
+  const previewReady = !catalogLoading && availableTemplates.length > 0;
   const visibleFonts = fontOptions.length
     ? fontOptions
     : [
@@ -902,6 +905,7 @@ export default function Customize() {
           <button
             type="button"
             className="fx-preview-button"
+            disabled={!previewReady}
             onClick={() => setShowPreview(true)}
           >
             {__("PREVIEW")}
@@ -918,16 +922,18 @@ export default function Customize() {
 
         <aside className="fx-preview-column">
           <h1 className="fx-right-box-heading">{__("Live Preview")}</h1>
-          <PreviewCard
-            active={active}
-            font={previewFontFamily}
-            firstName={receiverInfo.firstName}
-            lastName={receiverInfo.lastName}
-            message={message}
-          />
+          {previewReady && (
+            <PreviewCard
+              active={active}
+              font={previewFontFamily}
+              firstName={receiverInfo.firstName}
+              lastName={receiverInfo.lastName}
+              message={message}
+            />
+          )}
         </aside>
 
-        {showPreview && (
+        {showPreview && previewReady && (
           <div
             className="fx-preview-modal"
             onClick={() => setShowPreview(false)}

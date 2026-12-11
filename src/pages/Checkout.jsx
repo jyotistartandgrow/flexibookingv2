@@ -330,7 +330,23 @@ export default function Checkout(props) {
       });
       const fields = data?.data;
       if (fields && typeof fields === "object" && !Array.isArray(fields)) {
-        setRecipientFields({ ...DEFAULT_RECIPIENT_FIELDS, ...fields });
+        // A field the Gift Recipient form doesn't have (e.g. its address
+        // fields were removed) isn't in the response: hide it. First name and
+        // email are always required by the server, so they always show.
+        const next = {};
+        Object.keys(DEFAULT_RECIPIENT_FIELDS).forEach((key) => {
+          const setting = fields[key];
+          next[key] =
+            setting && typeof setting === "object"
+              ? {
+                  enabled: Boolean(setting.enabled),
+                  required: Boolean(setting.enabled && setting.required),
+                }
+              : { enabled: false, required: false };
+        });
+        next.first_name = { enabled: true, required: true };
+        next.email = { enabled: true, required: true };
+        setRecipientFields(next);
       }
     } catch (error) {
       console.error("Unable to load gift recipient fields", error);
@@ -1355,7 +1371,9 @@ export default function Checkout(props) {
                     </div>
                   </div>
                 </div>
-                <div className="fx-inputgroup">
+                <div
+                  className={`fx-inputgroup ${recipientField("address").enabled ? "" : "fx-hidden"}`}
+                >
                   <div
                     className={`fx-element-box ${recipientField("address").enabled ? "" : "fx-hidden"}`}
                   >
@@ -1380,7 +1398,9 @@ export default function Checkout(props) {
                     )}
                   </div>
                 </div>
-                <div className="fx-inputgroup">
+                <div
+                  className={`fx-inputgroup ${recipientField("country").enabled || recipientField("state").enabled ? "" : "fx-hidden"}`}
+                >
                   <div
                     className={`fx-element-box fx-selectwrapper ${recipientField("country").enabled ? "" : "fx-hidden"}`}
                   >
@@ -1443,7 +1463,9 @@ export default function Checkout(props) {
                     )}
                   </div>
                 </div>
-                <div className="fx-inputgroup">
+                <div
+                  className={`fx-inputgroup ${recipientField("city").enabled || recipientField("postcode").enabled ? "" : "fx-hidden"}`}
+                >
                   <div
                     className={`fx-element-box ${recipientField("city").enabled ? "" : "fx-hidden"}`}
                   >
