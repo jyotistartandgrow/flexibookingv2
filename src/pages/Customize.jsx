@@ -922,6 +922,22 @@ export default function Customize() {
 
         <aside className="fx-preview-column">
           <h1 className="fx-right-box-heading">{__("Live Preview")}</h1>
+          {!previewReady && catalogLoading && (
+            // Same A5 shape as the card, shown until occasions/templates load.
+            <div
+              className="fx-preview-card fx-preview-skeleton"
+              role="status"
+              aria-busy="true"
+              aria-label={__("Loading templates…")}
+            >
+              <div className="fx-preview-sk-art" />
+              <div className="fx-preview-sk-content">
+                <div className="fx-preview-sk-line" />
+                <div className="fx-preview-sk-line" />
+                <div className="fx-preview-sk-line short" />
+              </div>
+            </div>
+          )}
           {previewReady && (
             <PreviewCard
               active={active}

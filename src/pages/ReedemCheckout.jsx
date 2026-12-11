@@ -51,6 +51,9 @@ export default function ReedemCheckout(props) {
   const [term, setTerm] = useState(false);
   const [numberOnly, setNumberOnly] = useState("");
   const [errorlist, setErrorlist] = useState({});
+  // Server validation sends a message per field; local checks only flag the field.
+  const fieldError = (key, fallback) =>
+    typeof errorlist[key] === "string" && errorlist[key] ? errorlist[key] : fallback;
   const [visibleField, setVisibleField] = useState({});
   const [phoneValid, setPhoneValid] = useState(true);
 
@@ -151,6 +154,14 @@ export default function ReedemCheckout(props) {
 
     dispatch(setLoading(true));
 
+    // The phone input gives digits only ("917978452635"); the server reads numbers without
+    // a leading "+" as national numbers for the selected country, so send E.164 ("+91...").
+    const contactDigits = String(billdata.recipient_contact || "").replace(/[^\d]/g, "");
+    const recipient = {
+      ...billdata,
+      recipient_contact: contactDigits ? `+${contactDigits}` : "",
+    };
+
     // With additions, the server quotes them first; the voucher is redeemed after payment.
     if (isUpsell && upsellSelections?.length > 0) {
       try {
@@ -170,14 +181,14 @@ export default function ReedemCheckout(props) {
               delete apiSelection.display;
               return apiSelection;
             }),
-            recipient: billdata,
+            recipient,
             country: {
               country: billdata.recipient_country,
               state: billdata.recipient_state,
             },
           },
         );
-        dispatch(setRedeemUpsellQuote({ ...quote, recipient: billdata }));
+        dispatch(setRedeemUpsellQuote({ ...quote, recipient }));
         dispatch(setRedeemStep("paymentstep"));
       } catch (error) {
         Swal.fire({
@@ -211,20 +222,28 @@ export default function ReedemCheckout(props) {
               redeemParticipants.capacity_component_guests,
           }
         : {}),
-      recipient: billdata,
+      recipient,
     });
 
     if (data && data.status == 200 && data.data.status == "success") {
       navigate(`/redeem-thankyou`);
     } else {
+      const serverFields = data?.data?.fields;
+      if (serverFields && typeof serverFields === "object") {
+        setErrorlist(
+          Object.fromEntries(
+            Object.entries(serverFields).map(([key, value]) => [key, toPlainText(String(value || "")) || true]),
+          ),
+        );
+      }
       Swal.fire({
         toast: true,
         position: "top-end", // or 'bottom-end', 'top-start', etc.
         showConfirmButton: false,
-        timer: 3000, // auto-close after 3 seconds
+        timer: 5000,
         icon: "error", // 'success', 'error', 'warning', 'info', 'question'
         titleText: toPlainText(
-          data?.message ?? __("There is some error , please try again"),
+          data?.message || __("There is some error , please try again"),
         ),
       });
       dispatch(setLoading(false));
@@ -260,7 +279,7 @@ export default function ReedemCheckout(props) {
               }
             />
             {errorlist.recipient_first_name && (
-              <span className="fx-errortext">{__("Enter First Name")}</span>
+              <span className="fx-errortext">{fieldError("recipient_first_name", __("Enter First Name"))}</span>
             )}
           </div>
           <div
@@ -270,6 +289,7 @@ export default function ReedemCheckout(props) {
             <input
               type="text"
               placeholder={__("Last Name")}
+              className={errorlist.recipient_last_name ? "fx-invalid" : ""}
               value={billdata.recipient_last_name || ""}
               onChange={(e) =>
                 setBilldata({
@@ -278,6 +298,9 @@ export default function ReedemCheckout(props) {
                 })
               }
             />
+            {errorlist.recipient_last_name && (
+              <span className="fx-errortext">{fieldError("recipient_last_name", __("Enter Last Name"))}</span>
+            )}
           </div>
         </div>
         <div className="fx-inputgroup">
@@ -302,7 +325,7 @@ export default function ReedemCheckout(props) {
               }}
             />
             {errorlist.recipient_email && (
-              <span className="fx-errortext">{__("Enter Email")}</span>
+              <span className="fx-errortext">{fieldError("recipient_email", __("Enter Email"))}</span>
             )}
           </div>
           <div
@@ -339,7 +362,7 @@ export default function ReedemCheckout(props) {
                 }}
               />
               {errorlist.recipient_contact && (
-                <span className="fx-errortext">{__("Enter Phone number")}</span>
+                <span className="fx-errortext">{fieldError("recipient_contact", __("Enter Phone number"))}</span>
               )}
             </div>
           </div>
@@ -362,7 +385,7 @@ export default function ReedemCheckout(props) {
               }
             />
             {errorlist.recipient_address && (
-              <span className="fx-errortext">{__("Enter Address")}</span>
+              <span className="fx-errortext">{fieldError("recipient_address", __("Enter Address"))}</span>
             )}
           </div>
         </div>
@@ -395,7 +418,7 @@ export default function ReedemCheckout(props) {
                 ))}
             </select>
             {errorlist.recipient_country && (
-              <span className="fx-errortext">{__("Enter Country")}</span>
+              <span className="fx-errortext">{fieldError("recipient_country", __("Enter Country"))}</span>
             )}
           </div>
           <div className="fx-element-box fx-selectwrapper">
@@ -417,7 +440,7 @@ export default function ReedemCheckout(props) {
                 ))}
             </select>
             {errorlist.recipient_state && (
-              <span className="fx-errortext">{__("Enter State")}</span>
+              <span className="fx-errortext">{fieldError("recipient_state", __("Enter State"))}</span>
             )}
           </div>
         </div>
@@ -435,7 +458,7 @@ export default function ReedemCheckout(props) {
               }
             />
             {errorlist.recipient_city && (
-              <span className="fx-errortext">{__("Enter City")}</span>
+              <span className="fx-errortext">{fieldError("recipient_city", __("Enter City"))}</span>
             )}
           </div>
           <div className="fx-element-box">
@@ -451,7 +474,7 @@ export default function ReedemCheckout(props) {
               }
             />
             {errorlist.recipient_postcode && (
-              <span className="fx-errortext">{__("Enter Postcode")}</span>
+              <span className="fx-errortext">{fieldError("recipient_postcode", __("Enter Postcode"))}</span>
             )}
           </div>
         </div>
