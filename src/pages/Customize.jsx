@@ -702,9 +702,9 @@ export default function Customize() {
 
           <div className="fx-panel message-panel">
             <StepTitle number="3">{__("Add a message")}</StepTitle>
-            <label className="fx-field-label" htmlFor="gift-message">
+            {/* <label className="fx-field-label" htmlFor="gift-message">
               {__("Your personal message")}
-            </label>
+            </label> */}
             <div className="fx-editor">
               <div className="fx-toolbar">
                 <button
