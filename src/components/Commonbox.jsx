@@ -505,37 +505,41 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
                       <span> {decodeHtml(cart.subtotal)}</span>
                     </p>
                   </div>
-                  <div className="fx-discountbar">
-                    <p>
-                      {__("Discount")}
-                      {cart.coupon_codes?.length > 0 &&
-                        ` (${cart.coupon_codes.join(", ")})`}{" "}
-                      <span>
-                        {" "}
+                  <div className="fx-discountbar fx-discountbar--applied">
+                    <div className="fx-discount-row">
+                      <span className="fx-discount-label">
+                        {__("Discount")}
+                      </span>
+                      <span className="fx-discount-amount">
                         -
                         {decodeHtml(
                           String(cart.discount_formatted || cart.discount),
                         )}
                       </span>
-                    </p>
-                    {/* One Remove per applied coupon (needs the booking). */}
-                    {bookingkey && cart.coupon_codes?.length > 0 && (
-                      <div className="fx-coupon-remove-list">
-                        {cart.coupon_codes.map((code) => (
+                    </div>
+                    {/* One line per applied coupon: delete on the left (needs
+                        the booking), the code on the right. */}
+                    {cart.coupon_codes?.map((code) => (
+                      <div className="fx-discount-row" key={code}>
+                        {bookingkey ? (
                           <button
                             type="button"
-                            className="fx-coupon-remove"
-                            key={code}
+                            className="fx-coupon-delete-btn"
                             onClick={() => removeCoupon(code)}
                             aria-label={sprintf(__("Remove coupon %s"), code)}
+                            title={__("Remove")}
                           >
-                            {cart.coupon_codes.length > 1
-                              ? sprintf(__("Remove %s"), code)
-                              : __("Remove")}
+                            <i className="pi pi-trash" aria-hidden="true"></i>
                           </button>
-                        ))}
+                        ) : (
+                          <span />
+                        )}
+                        <span className="fx-discount-code">
+                          <i className="pi pi-tag" aria-hidden="true"></i>
+                          {code}
+                        </span>
                       </div>
-                    )}
+                    ))}
                   </div>
                 </div>
               )}
