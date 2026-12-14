@@ -316,3 +316,94 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+// Applied-coupon panel: "Discount" + amount, then one line per coupon with
+// the delete button on the left and the code on the right.
+.fx-booking .fx-discountbar.fx-discountbar--applied,
+.p-sidebar-content .fx-discountbar.fx-discountbar--applied,
+.fx-discountbar.fx-discountbar--applied {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 20px 8px;
+  border: 0;
+  border-top: 1px solid #d5d5d5; // same line as above Total
+  background: none;
+}
+.fx-top-order-details-card .fx-discountbar.fx-discountbar--applied {
+  padding: 12px 0;
+}
+.fx-discountbar--applied .fx-discount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.fx-discountbar--applied .fx-discount-label {
+  color: var(--darkgrey);
+  font-size: var(--normal-descriptionsize);
+  font-weight: 500;
+}
+.fx-discountbar--applied .fx-discount-amount {
+  color: #16a34a;
+  font-size: var(--card-headingsize);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fx-discountbar--applied .fx-discount-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px dashed #16a34a;
+  border-radius: 6px;
+  background: #fff;
+  color: #15803d;
+  font-size: var(--small-font-size);
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.fx-discountbar--applied .fx-discount-code i {
+  font-size: 12px;
+}
+// Icon-only delete button; resets the WordPress theme's button styles.
+.fx-discountbar--applied .fx-discount-row button.fx-coupon-delete-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  min-width: 0;
+  min-height: 0;
+  /* Icon lines up with the "Discount" text above */
+  margin: 0 0 0 -7px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--darkgrey);
+  line-height: 1 !important;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+// Same trash icon as the service / extra rows above (pi-trash, 14px).
+.fx-discountbar--applied .fx-discount-row button.fx-coupon-delete-btn i {
+  display: block;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1;
+}
+.fx-discountbar--applied .fx-discount-row button.fx-coupon-delete-btn:hover {
+  background: #f1f1f1;
+  color: var(--darkgrey);
+}
+.fx-discountbar--applied .fx-discount-row button.fx-coupon-delete-btn:focus-visible {
+  outline: 2px solid var(--grey);
+  outline-offset: 2px;
+}
