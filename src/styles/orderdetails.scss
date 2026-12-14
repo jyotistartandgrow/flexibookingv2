@@ -296,3 +296,23 @@
 .fx-calendar-box.p-overlaypanel {
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1019607843);
 }
+
+// "Remove" link(s) under the discount row, one per applied coupon.
+.fx-booking .fx-coupon-remove-list,
+.fx-coupon-remove-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 2px;
+}
+.fx-booking .fx-coupon-remove,
+.fx-coupon-remove {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-color);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}

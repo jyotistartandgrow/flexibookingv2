@@ -10,8 +10,9 @@ import {
 
 // A5 portrait gift card (148 x 210 mm), laid out in millimetres:
 //   1. artwork panel, full width, 148 x 105 mm (A6 landscape)
-//   2. message box, 116 x 52 mm, 10 mm below the artwork, centred
-//   3. gift voucher info: product (9 pt), then code · valid until (8 pt)
+//   2. message box, 116 x 50 mm, 10 mm below the artwork, centred
+//   3. voucher box at 168 mm: dashed, tinted panel with the product (10 pt),
+//      then voucher code · valid until (8.5 pt)
 //   4. venue logo, max 45 x 14 mm, 10 mm from the bottom edge
 const mm = (value) => `${value}mm`;
 
@@ -44,7 +45,7 @@ const styles = {
     left: mm(16),
     top: mm(115),
     width: mm(116),
-    height: mm(52),
+    height: mm(50),
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -58,35 +59,38 @@ const styles = {
     whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
   },
-  divider: {
-    position: "absolute",
-    left: mm(16),
-    top: mm(171),
-    width: mm(116),
-    height: 0,
-    borderTop: "0.3mm solid #D6D1C8",
-  },
   info: {
     position: "absolute",
     left: mm(16),
-    top: mm(174),
+    top: mm(168),
     width: mm(116),
+    padding: "2.2mm 4mm",
+    background: "#E8EFF1",
+    border: "0.3mm dashed #9AA3A8",
+    borderRadius: "1.5mm",
     textAlign: "center",
+    boxSizing: "border-box",
   },
   infoProduct: {
     margin: 0,
-    fontSize: "9pt",
+    fontSize: "10pt",
+    fontWeight: 500,
     lineHeight: 1.35,
     color: "#3a3a3a",
   },
   infoMeta: {
-    margin: "1mm 0 0",
-    fontSize: "8pt",
+    margin: "0.8mm 0 0",
+    fontSize: "8.5pt",
     lineHeight: 1.35,
+    color: "#7A7F84",
+  },
+  infoCode: {
+    fontFamily: "'Courier New', Courier, monospace",
+    fontWeight: 700,
+    letterSpacing: "0.2mm",
     color: "#3a3a3a",
   },
-  infoLabel: { color: "#8C8C8C" },
-  infoDot: { color: "#B5B0A8", margin: "0 2mm" },
+  infoDot: { margin: "0 1.2mm" },
   // The logo is a background so html2canvas scales it with "contain".
   brand: {
     position: "absolute",
@@ -132,14 +136,13 @@ const GiftCardSheet = forwardRef(function GiftCardSheet({ card }, ref) {
           {card.personal_message}
         </p>
       </div>
-      <div style={styles.divider} />
       <div style={styles.info}>
         {card.product && <p style={styles.infoProduct}>{card.product}</p>}
         <p style={styles.infoMeta}>
           {card.voucher_code && (
             <>
-              <span style={styles.infoLabel}>{__("Code")}</span>{" "}
-              {card.voucher_code}
+              {__("Voucher code")}{" "}
+              <span style={styles.infoCode}>{card.voucher_code}</span>
             </>
           )}
           {card.voucher_code && card.valid_until && (
@@ -147,8 +150,7 @@ const GiftCardSheet = forwardRef(function GiftCardSheet({ card }, ref) {
           )}
           {card.valid_until && (
             <>
-              <span style={styles.infoLabel}>{__("Valid until")}</span>{" "}
-              {card.valid_until}
+              {__("Valid until")} {card.valid_until}
             </>
           )}
         </p>

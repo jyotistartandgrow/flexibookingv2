@@ -64,6 +64,26 @@ export default function CouponSection({ bookingKey = null }) {
     prevAppliedCount.current = appliedCount;
   }, [appliedCount]);
 
+  // A coupon removed elsewhere (e.g. "Remove" in the order summary) no longer
+  // counts as applied/checked here: drop its input so it can be entered again.
+  useEffect(() => {
+    const kept = new Set(
+      (bookingKey
+        ? bookingCoupons?.bookingKey === bookingKey
+          ? bookingCoupons.codes || []
+          : []
+        : couponcode || []
+      ).map((code) => String(code).trim().toLowerCase()),
+    );
+    setFields((prev) => {
+      const next = prev.filter(
+        (f) => !isKept(f) || kept.has(f.code.trim().toLowerCase()),
+      );
+      if (next.length === prev.length) return prev;
+      return next.length > 0 ? next : [{ code: "", applied: false }];
+    });
+  }, [bookingKey, bookingCoupons, couponcode]);
+
   // A preflight result only holds for the purchase kind it was checked for.
   // If the flow switches (e.g. to the Gift tab), check the coupons again.
   const checkedForKind = useRef(purchaseKind);

@@ -14,8 +14,16 @@ import {
   setPaymentstring,
   setSessionExpired,
 } from "../store/step4Slice";
-import { setLoading } from "../store/step1Slice";
-import { cartWithoutCoupons, clearBookingCoupons } from "../Utils/coupons";
+import {
+  setLoading,
+  setBookingCoupons,
+  setCouponlist,
+} from "../store/step1Slice";
+import {
+  cartWithoutCoupons,
+  clearBookingCoupons,
+  removeCouponFromBooking,
+} from "../Utils/coupons";
 import {
   setCart,
   setTimeslot,
@@ -56,6 +64,9 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
   const date = useSelector((state) => state.step1.date);
   const step = useSelector((state) => state.step1.step);
   const cart = useSelector((state) => state.step2.cart);
+  const bookingkey = useSelector((state) => state.step3.bookingkey);
+  const bookingCoupons = useSelector((state) => state.step1.bookingCoupons);
+  const couponcode = useSelector((state) => state.step1.couponcode);
   const gift = useSelector((state) => state.step1.gift);
   const topbar = useSelector((state) => state.step1.topbar);
   const paymentstring = useSelector((state) => state.step4.paymentstring);
@@ -179,6 +190,83 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
         : hadExtras
           ? __("Service and its extras have been removed from cart")
           : __("Service has been removed from cart"),
+    });
+  };
+
+  // Remove one applied coupon (POST /coupon-removal) and update the summary.
+  // The code is also forgotten as a date-screen coupon, so checkout doesn't
+  // apply it again. On the payment step the payment must be prepared again
+  // for the new amount, so the visitor goes back to checkout.
+  const removeCouponAccept = async (code) => {
+    if (!bookingkey) return;
+    const sameCode = (other) =>
+      String(other || "").toLowerCase() === String(code).toLowerCase();
+    dispatch(setLoading(true));
+    try {
+      const result = await removeCouponFromBooking(bookingkey, code, cart);
+      if (!result.ok) {
+        Swal.fire({
+          toast: true,
+          position: "top-end",
+          showConfirmButton: false,
+          timer: 3000,
+          icon: "error",
+          title: result.error,
+        });
+        return;
+      }
+      dispatch(setCart(result.cart));
+      if (bookingCoupons?.bookingKey === bookingkey) {
+        dispatch(
+          setBookingCoupons({
+            bookingKey: bookingkey,
+            codes: (bookingCoupons.codes || []).filter(
+              (item) => !sameCode(item),
+            ),
+          }),
+        );
+      }
+      dispatch(
+        setCouponlist((couponcode || []).filter((item) => !sameCode(item))),
+      );
+      if (step === "paymentstep") {
+        if (setVisibleBottom) setVisibleBottom(false);
+        dispatch(setStep("checkoutstep"));
+      }
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+        icon: "success",
+        title: __("Coupon removed"),
+      });
+    } catch (error) {
+      console.error("Unable to remove the coupon.", error);
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+        icon: "error",
+        title: error?.data?.message || __("Unable to remove the coupon"),
+      });
+    } finally {
+      dispatch(setLoading(false));
+    }
+  };
+
+  const removeCoupon = (code) => {
+    if (toggleCard) toggleCard();
+    confirmDialog({
+      message: sprintf(__("Remove the coupon %s?"), code),
+      header: __("Confirmation"),
+      icon: "pi pi-exclamation-triangle",
+      className: "fx-confirmation-popup",
+      acceptLabel: __("Yes"),
+      rejectLabel: __("No"),
+      accept: () => removeCouponAccept(code),
+      reject,
     });
   };
 
@@ -430,6 +518,24 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
                         )}
                       </span>
                     </p>
+                    {/* One Remove per applied coupon (needs the booking). */}
+                    {bookingkey && cart.coupon_codes?.length > 0 && (
+                      <div className="fx-coupon-remove-list">
+                        {cart.coupon_codes.map((code) => (
+                          <button
+                            type="button"
+                            className="fx-coupon-remove"
+                            key={code}
+                            onClick={() => removeCoupon(code)}
+                            aria-label={sprintf(__("Remove coupon %s"), code)}
+                          >
+                            {cart.coupon_codes.length > 1
+                              ? sprintf(__("Remove %s"), code)
+                              : __("Remove")}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

@@ -25,6 +25,46 @@ export const applyCouponToBooking = async (bookingKey, code, cart) => {
 };
 
 /**
+ * Removes one applied coupon from a booking via POST /coupon-removal and
+ * returns the cart with the new totals and the coupons still applied, or the
+ * error. The response carries amount/total (new total), discount /
+ * coupon_discount (what's left of the discount) and value (coupons left).
+ */
+export const removeCouponFromBooking = async (bookingKey, code, cart) => {
+  const { data: response } = await axiosInstance.post("/coupon-removal", {
+    booking_key: bookingKey,
+    coupon_code: code,
+  });
+  const result = response?.data;
+  if (response?.status != 200 || result?.status != true) {
+    return {
+      ok: false,
+      error:
+        decodeHtml(result?.error || result?.message || "") ||
+        __("Unable to remove the coupon"),
+    };
+  }
+  const sameCode = (other) =>
+    String(other || "").toLowerCase() === String(code).toLowerCase();
+  const remaining = Array.isArray(result?.value)
+    ? result.value.map((item) => item?.code).filter(Boolean)
+    : (cart?.coupon_codes || []).filter((item) => !sameCode(item));
+  const discount = Math.max(0, Number(result?.discount) || 0);
+  return {
+    ok: true,
+    remaining,
+    cart: {
+      ...cart,
+      total: result?.amount ?? cart?.total,
+      total_formatted: result?.total || cart?.total_formatted,
+      discount,
+      discount_formatted: discount > 0 ? result?.coupon_discount || "" : "",
+      coupon_codes: remaining,
+    },
+  };
+};
+
+/**
  * Order-summary fields from an /apply-coupon result:
  * discount (number, used to decide whether to show the discount rows),
  * discount_formatted / subtotal / total_formatted (display text) and the
