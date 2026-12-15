@@ -14,10 +14,16 @@ const nonceClient = axios.create({
 });
 
 let cachedNonce = null;
+// WordPress REST nonce ("wp_rest") from the same /nonce answer. Only the
+// FlexiCart endpoints send it (X-WP-Nonce); booking calls keep X-Booking-Nonce.
+let cachedRestNonce = null;
 let nonceRequest = null;
 
 const readNonce = (response) =>
   response?.data?.data?.nonce ?? response?.data?.nonce;
+
+const readRestNonce = (response) =>
+  response?.data?.data?.rest_nonce ?? response?.data?.rest_nonce;
 
 const fetchNonce = async () => {
   const response = await nonceClient.get("/nonce");
@@ -28,6 +34,7 @@ const fetchNonce = async () => {
   }
 
   cachedNonce = nonce;
+  cachedRestNonce = readRestNonce(response) || null;
   return nonce;
 };
 
@@ -78,6 +85,13 @@ const getErrorCode = (response) =>
   response?.data?.code ?? response?.data?.data?.code;
 
 export const initializeBookingNonce = () => getNonce();
+
+// The REST nonce for X-WP-Nonce. forceRefresh fetches a new /nonce (after a
+// 403 invalid nonce); null when the API doesn't send one.
+export const getRestNonce = async (forceRefresh = false) => {
+  await getNonce(forceRefresh);
+  return cachedRestNonce;
+};
 
 axiosInstance.interceptors.request.use(
   async (config) => {

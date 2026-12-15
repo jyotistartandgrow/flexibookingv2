@@ -96,10 +96,9 @@ h2 {
 .p-dialog-header-icons button[type="button"] {
   padding: 5px;
   box-shadow: none;
-  
 }
 
-.p-dialog-header-icon.p-dialog-header-maximize{
+.p-dialog-header-icon.p-dialog-header-maximize {
   display: none;
 }
 .p-dialog-header-icons button[type="button"] {
@@ -116,7 +115,7 @@ h2 {
 }
 .fx-booking .fx-rightpopup-middle .fx-center-content {
   display: flex;
-    flex-direction: column;
+  flex-direction: column;
 }
 .fx-booking .fx-popup .fx-rightpopup h4 {
   font-size: var(--main-headingsize);
@@ -513,7 +512,7 @@ h2 {
 //   display: none;
 // }
 
-@media screen and (max-width:680px) {
+@media screen and (max-width: 680px) {
   .fx-booking .fx-popup {
     width: 100%;
     height: 100%;
@@ -560,7 +559,7 @@ h2 {
   }
   .fx-booking .fx-popup .fx-rightpopup .continuebtn {
     position: fixed;
-    width:40%;
+    width: 40%;
     right: 3%;
     bottom: 12px;
   }
@@ -611,12 +610,12 @@ h2 {
     width: 30px;
     height: 30px;
   }
-  .fx-popup-rightslot-continuebtn button.fx-service-back-to-slots{
+  .fx-popup-rightslot-continuebtn button.fx-service-back-to-slots {
     position: fixed;
     bottom: 12px;
     left: 3%;
   }
-  .fx-rightpopup .fx-right-box-detsila{
+  .fx-rightpopup .fx-right-box-detsila {
     height: 76%;
   }
 }
@@ -656,4 +655,9 @@ h2 {
   .p-sidebar-bottom .p-sidebar {
     height: auto;
   }
+}
+
+// Date row: the whole calendar box opens the calendar (not just the icon).
+.fx-booking .calendarbox.fx-open-calendar-box {
+  cursor: pointer;
 }

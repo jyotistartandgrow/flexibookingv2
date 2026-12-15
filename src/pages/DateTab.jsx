@@ -132,6 +132,10 @@ export default function DateTab(props) {
     moment(storedDate).isValid() ? initialDate.format("YYYY-MM-DD") : "",
   );
   const selectedDateRef = useRef(selectedDate);
+  // Past the date step (a booking restored from a reload or a FlexiCart
+  // recovery link), the booked date must not be replaced by a default.
+  const stepRef = useRef(step);
+  stepRef.current = step;
   const detailRequestIdRef = useRef(0);
   const [visibleMonth, setVisibleMonth] = useState({
     year: initialDate.year(),
@@ -261,7 +265,10 @@ export default function DateTab(props) {
             moment(item?.date).format("YYYY-MM-DD") === currentSelectedDate &&
             isDateBookable(item),
         );
-        if (selectedIsBookable) {
+        if (
+          selectedIsBookable ||
+          (currentSelectedDate && stepRef.current !== "datestep")
+        ) {
           loadServiceDetails(currentSelectedDate);
           return;
         }

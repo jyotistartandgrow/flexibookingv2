@@ -1,6 +1,6 @@
 import MissingServiceId from "../components/MissingServiceId";
 import { useEffect, useState } from "react";
-import { useSelector, useDispatch } from "react-redux";
+import { useSelector, useDispatch, useStore } from "react-redux";
 import axiosInstance from "../Utils/Interceptor";
 import moment from "moment";
 import { setDate, setGift, setLoading } from "../store/step1Slice";
@@ -27,6 +27,7 @@ export default function ServiceTab(props) {
         ? Number(props.bundle_id)
         : 0;
   const step = useSelector((state) => state.step1.step);
+  const store = useStore();
 
   useEffect(() => {
     if (!serviceid) {
@@ -81,7 +82,12 @@ export default function ServiceTab(props) {
 
         setServiceDetails(details);
         dispatch(setService(details.id || serviceid));
-        dispatch(setDate(bookingDate));
+        // Past the date step (a booking restored from a reload or a FlexiCart
+        // recovery link) the booked date stays; only a new visit gets a default.
+        const { step: currentStep, date: currentDate } = store.getState().step1;
+        if (currentStep === "datestep" || !currentDate) {
+          dispatch(setDate(bookingDate));
+        }
       } catch (error) {
         if (!active) return;
         setServiceDetails(null);
@@ -97,7 +103,7 @@ export default function ServiceTab(props) {
     return () => {
       active = false;
     };
-  }, [dispatch, serviceid, bundleid, virtualserviceid]);
+  }, [dispatch, store, serviceid, bundleid, virtualserviceid]);
 
   const openServicePopup = (isGift) => {
     if (!serviceDetails) return;

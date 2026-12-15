@@ -2985,16 +2985,39 @@ export default function Service(props) {
                                       <div className="fx-date-progress-bar"></div>
                                     </div>
                                   ))}
-                                <div className="calendarbox">
+                                {/* The whole box opens the calendar, not just the icon. */}
+                                <div
+                                  className="calendarbox fx-open-calendar-box"
+                                  role="button"
+                                  tabIndex={0}
+                                  aria-label={__("Open Calendar")}
+                                  onClick={(e) => {
+                                    // Clicks inside the calendar (rendered in a
+                                    // portal) bubble here too: ignore them.
+                                    if (!e.currentTarget.contains(e.target))
+                                      return;
+                                    if (
+                                      e.target.closest?.(
+                                        "#fx-calendarContainer",
+                                      )
+                                    )
+                                      return;
+                                    if (isDesktop) op.current?.toggle(e);
+                                    else setCalendarVisible(true);
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.target !== e.currentTarget) return;
+                                    if (e.key !== "Enter" && e.key !== " ")
+                                      return;
+                                    e.preventDefault();
+                                    if (isDesktop) op.current?.toggle(e);
+                                    else setCalendarVisible(true);
+                                  }}
+                                >
                                   <i
                                     className="pi pi-calendar"
-                                    alt={__("Open Calendar")}
                                     id="fx-openCalendar"
-                                    onClick={(e) =>
-                                      isDesktop
-                                        ? op.current.toggle(e)
-                                        : setCalendarVisible(true)
-                                    }
+                                    aria-hidden="true"
                                   ></i>
 
                                   <div id="fx-calendarContainer">

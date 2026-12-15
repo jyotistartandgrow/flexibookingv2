@@ -8,7 +8,24 @@ import { PersistorContext } from "./store/PersistorContext";
 import { PersistGate } from "redux-persist/integration/react";
 import { setGift, setOpenDatePurchase } from "./store/step1Slice";
 import { initializeBookingNonce } from "./Utils/Interceptor";
-import { initI18n, translateDynamic } from "./i18n";
+import { __, initI18n, translateDynamic } from "./i18n";
+import Swal from "sweetalert2";
+import FlexiCartTracker from "./components/FlexiCartTracker";
+import {
+  pauseCapture,
+  readRecoveryToken,
+  recoverCart,
+  removeRecoveryTokenFromUrl,
+  resumeCapture,
+  TRACKED_FLOWS,
+} from "./Utils/flexicart";
+import {
+  applyRecoveryToStore,
+  loadPriceTemplate,
+  recoveryFailure,
+  recoveryNotices,
+} from "./Utils/flexicartRecovery";
+import { escapeHtml } from "./Utils/Functions";
 import { applyMomentLocale } from "./i18n/dates";
 
 // Shortcode container id -> initial route. Each one found on the page gets
@@ -43,6 +60,13 @@ const storage = {
       sessionStorage.setItem(key, value);
     } catch {
       /* booking still works, it just won't survive a reload */
+    }
+  },
+  remove(key) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      /* nothing to clear */
     }
   },
   removeBookingData() {
@@ -94,6 +118,11 @@ const toPositiveId = (value, fallback = 0) =>
     ? String(value).trim()
     : fallback;
 
+// A FlexiCart recovery link (?fba_token=) being restored. Set once per page,
+// so a second mountAll() (WP can run it twice) waits instead of mounting the
+// shortcodes before the recovered booking is in place.
+let recoveryRun = null;
+
 async function mountAll() {
   // Start nonce loading once for all API requests made by this frontend.
   initializeBookingNonce().catch((error) => {
@@ -106,6 +135,10 @@ async function mountAll() {
   await initI18n();
   applyMomentLocale();
 
+  if (recoveryRun) {
+    await recoveryRun;
+  }
+
   const present = SHORTCODES.filter(([id]) => document.getElementById(id));
   if (!present.length) return;
 
@@ -117,14 +150,130 @@ async function mountAll() {
   if (!unmounted.length) return;
 
   const isNewSession = ensureCleanSessionForPage(present.map(([id]) => id));
+
+  const token = readRecoveryToken();
+  if (token && !recoveryRun) {
+    recoveryRun = mountWithRecovery(token, unmounted, isNewSession);
+    await recoveryRun;
+    return;
+  }
   unmounted.forEach(([id, route]) => mountReactApp(id, route, isNewSession));
 }
+
+// Recovery link from an abandoned-cart email (docs/v2-cart-recovery.md):
+// restore the booking before any shortcode renders, so no default-selection
+// effect or cart capture runs on the old/empty state. Only the shortcode the
+// cart came from is changed; the others mount as usual.
+async function mountWithRecovery(token, unmounted, isNewSession) {
+  pauseCapture();
+  const tracked = unmounted.filter(([id]) => TRACKED_FLOWS.has(id));
+  tracked.forEach(([id]) => {
+    document.getElementById(id).innerHTML =
+      `<div class="fx-recovery-loading"><div class="fx-seg-loader"></div>` +
+      `<p>${escapeHtml(__("Restoring your booking..."))}</p></div>`;
+  });
+
+  let result;
+  try {
+    result = await recoverCart(token);
+  } catch (error) {
+    console.error("Unable to restore the booking.", error);
+    result = { ok: false, status: 0 };
+  }
+  const recovery = result?.ok ? result.data : null;
+  const target = recovery
+    ? unmounted.find(([id]) => id === recovery.react_flow)
+    : null;
+
+  let restored = false;
+  if (target) {
+    const [id, route] = target;
+    // Start this flow from nothing: no saved booking to rehydrate over it.
+    storage.remove(`persist:${PERSIST_PREFIX}${id}`);
+    try {
+      const priceTemplate = await loadPriceTemplate(recovery);
+      await mountReactApp(id, route, isNewSession, (store) =>
+        applyRecoveryToStore(store, recovery, priceTemplate),
+      );
+      restored = true;
+    } catch (error) {
+      console.error("Unable to show the restored booking.", error);
+    }
+  }
+
+  tracked.forEach(([id]) => {
+    const el = document.getElementById(id);
+    if (!el.dataset.mounted) el.innerHTML = "";
+  });
+  unmounted
+    .filter(([id]) => !document.getElementById(id).dataset.mounted)
+    .forEach(([id, route]) => mountReactApp(id, route, isNewSession));
+  resumeCapture();
+
+  if (restored) {
+    removeRecoveryTokenFromUrl();
+    const notices = recoveryNotices(recovery);
+    if (notices.length > 0) {
+      Swal.fire({
+        icon: "info",
+        title: escapeHtml(__("Welcome back")),
+        html: notices.map((notice) => `<p>${escapeHtml(notice)}</p>`).join(""),
+        confirmButtonText: escapeHtml(__("OK")),
+      });
+    }
+    return;
+  }
+
+  const failure = recovery
+    ? {
+        text: __(
+          "This booking link can't be opened on this page. Please start a new booking.",
+        ),
+        retry: false,
+      }
+    : recoveryFailure(result);
+  // A link that can still work stays in the URL, so "Try again" (a reload)
+  // or a later visit can use it.
+  if (!failure.retry) removeRecoveryTokenFromUrl();
+  const answer = await Swal.fire({
+    icon: failure.retry ? "warning" : "error",
+    titleText: failure.text,
+    showCancelButton: failure.retry,
+    confirmButtonText: failure.retry ? __("Try again") : __("OK"),
+    cancelButtonText: __("Start a new booking"),
+  });
+  if (failure.retry) {
+    if (answer.isConfirmed) {
+      window.location.reload();
+    } else {
+      removeRecoveryTokenFromUrl();
+    }
+  }
+}
+
+// Resolves once redux-persist has finished rehydrating the store.
+const whenBootstrapped = (persistor) =>
+  new Promise((resolve) => {
+    if (persistor.getState().bootstrapped) {
+      resolve();
+      return;
+    }
+    const unsubscribe = persistor.subscribe(() => {
+      if (persistor.getState().bootstrapped) {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
 
 // The first shortcode that sets a secondary colour also sets it page-wide, so
 // popups rendered outside the shortcode (sidebars, dialogs) use it too.
 let pageSecondaryColorSet = false;
 
-function mountReactApp(id, initialRoute, isNewSession) {
+// prepare(store): optional; runs after the store has rehydrated and before
+// anything renders (used to put a recovered booking in place). With it, the
+// call returns a promise that settles once the shortcode is rendered.
+function mountReactApp(id, initialRoute, isNewSession, prepare) {
   const el = document.getElementById(id);
 
   // Prevent double mounting (important in WP).
@@ -188,6 +337,8 @@ function mountReactApp(id, initialRoute, isNewSession) {
     // data-hide-slotbar="true": no Morning / Afternoon / All tabs in the
     // service popup; all slots are listed.
     hideSlotbar: el.dataset.hideSlotbar || "false",
+    // The shortcode id ("react_sgbm_starting_date", ...): FlexiCart's react_flow.
+    flowId: id,
     serviceIds: (el.dataset.serviceIds || "")
       .split(",")
       .map((serviceId) => toPositiveId(serviceId, ""))
@@ -206,17 +357,28 @@ function mountReactApp(id, initialRoute, isNewSession) {
     }
   }
 console.log("Mounting booking shortcode", id, "with props:", props);
-  createRoot(el).render(
-    <StrictMode>
-      <Provider store={store}>
-        <PersistorContext.Provider value={persistor}>
-          <PersistGate loading={null} persistor={persistor}>
-            <App initialRoute={initialRoute} {...props} />
-          </PersistGate>
-        </PersistorContext.Provider>
-      </Provider>
-    </StrictMode>,
-  );
+  const render = () =>
+    createRoot(el).render(
+      <StrictMode>
+        <Provider store={store}>
+          <PersistorContext.Provider value={persistor}>
+            <PersistGate loading={null} persistor={persistor}>
+              <FlexiCartTracker flowId={id} />
+              <App initialRoute={initialRoute} {...props} />
+            </PersistGate>
+          </PersistorContext.Provider>
+        </Provider>
+      </StrictMode>,
+    );
+
+  if (!prepare) {
+    render();
+    return undefined;
+  }
+  return whenBootstrapped(persistor).then(() => {
+    prepare(store);
+    render();
+  });
 }
 
 // Keep this at the end of the file: it can run mountAll() immediately, so

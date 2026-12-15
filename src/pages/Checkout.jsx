@@ -31,7 +31,14 @@ import {
   setPaymentstring,
   setSelectedPaymentMethod,
   setSessionExpired,
+  setRecoveredCustomer,
 } from "../store/step4Slice";
+import FlexiCartGdprNotice from "../components/FlexiCartGdprNotice";
+import {
+  currentPageUrl,
+  customerFromBilling,
+  queueCapture,
+} from "../Utils/flexicart";
 import GiftCardPreviewButton from "./Giftcardpreviewbutton";
 import {
   toPlainText,
@@ -133,6 +140,10 @@ export default function Checkout(props) {
   const opendatepurchase = useSelector((state) => state.step1.opendatepurchase);
   const voucherDetail = useSelector((state) => state.step3.voucherdetail);
   const redeemBooking = useSelector((state) => state.step1.redeemBooking);
+  // Billing details restored from a FlexiCart recovery link (copied once).
+  const recoveredCustomer = useSelector(
+    (state) => state.step4.recoveredCustomer,
+  );
 
   const { data: countries } = useFetch("/countries", {
     method: "get",
@@ -297,6 +308,68 @@ export default function Checkout(props) {
   }, [step, bookingkey, couponcode, bookingCoupons, dispatch, store]);
 
   const countryPrefilledFor = useRef(null);
+
+  // FlexiCart recovery link: fill the billing form with the details saved
+  // with the abandoned cart. Runs before the site-country prefill below, and
+  // marks this booking as prefilled so the saved country is kept.
+  useEffect(() => {
+    if (step !== "checkoutstep" || !recoveredCustomer) return;
+    const customer = recoveredCustomer;
+    const phoneDigits = String(customer.phone || "").replace(/\D/g, "");
+    setBilldata((current) => ({
+      ...current,
+      sgbm_field_1: customer.first_name || current.sgbm_field_1 || "",
+      sgbm_field_2: customer.last_name || current.sgbm_field_2 || "",
+      sgbm_field_3: customer.email || current.sgbm_field_3 || "",
+      sgbm_field_4: phoneDigits || current.sgbm_field_4 || "",
+      sgbm_field_5: customer.address || current.sgbm_field_5 || "",
+      sgbm_field_6: customer.city || current.sgbm_field_6 || "",
+      ...(customer.country
+        ? { sgbm_field_8: customer.country, sgbm_field_7: "" }
+        : {}),
+      sgbm_field_9: customer.postcode || current.sgbm_field_9 || "",
+    }));
+    if (phoneDigits) setNumberOnly(phoneDigits);
+    if (customer.country) {
+      countryPrefilledFor.current = bookingkey;
+      getState(customer.country);
+    }
+    dispatch(setRecoveredCustomer(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, recoveredCustomer]);
+
+  // FlexiCart: save what the visitor types, once they pause (1s), so an
+  // abandoned checkout can be recovered by email. Invalid emails and phone
+  // numbers are not sent; the state field has no FlexiCart equivalent.
+  useEffect(() => {
+    if (step !== "checkoutstep" || !bookingkey || props.redeemBooking) return;
+    const phoneDigits = String(billdata.sgbm_field_4 || "").replace(/\D/g, "");
+    const customer = customerFromBilling(billdata, {
+      emailValid: validateEmail(String(billdata.sgbm_field_3 || "").trim()),
+      phone:
+        phoneValid && phoneDigits.length > 4
+          ? formatInternationalPhone(phoneDigits)
+          : "",
+    });
+    if (!Object.values(customer).some((value) => String(value).trim())) return;
+    queueCapture(
+      {
+        booking_key: bookingkey,
+        react_flow: props.flowId,
+        checkout_page_url: currentPageUrl(),
+        ...customer,
+      },
+      { delay: 1000 },
+    );
+  }, [
+    step,
+    bookingkey,
+    billdata,
+    phoneValid,
+    props.redeemBooking,
+    props.flowId,
+  ]);
+
   useEffect(() => {
     if (step !== "checkoutstep" || !siteCountry || !visibleField.sgbm_field_8)
       return;
@@ -933,6 +1006,7 @@ export default function Checkout(props) {
             (redeemBooking ? __("Information") : __("Checkout"))}
         </h1>
       )}
+      {!props.redeemBooking && <FlexiCartGdprNotice />}
       <div className="fx-commoninput">
         <div className="fx-inputgroup">
           <div

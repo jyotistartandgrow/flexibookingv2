@@ -6,6 +6,9 @@ const initialState = {
   selectedPaymentMethod: null,
   session_expired: false,
   billingDetails: {},
+  // Customer details from a FlexiCart recovery link (email, first_name, ...).
+  // Checkout copies them into its billing form once, then clears them.
+  recoveredCustomer: null,
 };
 
 const step4Slice = createSlice({
@@ -27,6 +30,9 @@ const step4Slice = createSlice({
     setBillingDetails: (state, action) => {
       state.billingDetails = action.payload;
     },
+    setRecoveredCustomer: (state, action) => {
+      state.recoveredCustomer = action.payload;
+    },
     sessionClear: (state) => {
       state.checkoutkey = null;
       state.paymentstring = null;
@@ -44,6 +50,7 @@ export const {
   setSelectedPaymentMethod,
   setSessionExpired,
   setBillingDetails,
+  setRecoveredCustomer,
   sessionClear,
 } = step4Slice.actions;
 export default step4Slice.reducer;

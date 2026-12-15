@@ -1375,3 +1375,47 @@ div.fx-booking input.btn-primary[type="submit"]:focus-visible {
   height: 360px;
 }
 }
+
+/* FlexiCart GDPR notice (checkout, above the billing form) */
+.fx-gdpr-notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--greylight-bg);
+  color: var(--grey);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fx-gdpr-notice__text a {
+  color: var(--primary-color);
+  text-decoration: underline;
+}
+
+.fx-gdpr-notice__decline {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-color);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.fx-gdpr-notice__decline:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Shown in the shortcode while a FlexiCart recovery link is being restored */
+.fx-recovery-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 16px;
+  color: var(--grey);
+  text-align: center;
+}
