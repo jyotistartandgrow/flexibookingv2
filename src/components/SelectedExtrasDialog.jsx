@@ -402,15 +402,18 @@ export default function SelectedExtrasDialog({
             {__("Back")}
           </button>
           <div className="fx-ms-summary">
-            <div className="fx-ms-summary-item">
-              <span className="fx-ms-summary-icon">
-                <CalendarDays size={18} />
-              </span>
-              {sprintf(
-                _n("%s Slot selected", "%s Slots selected", slotCount),
-                slotCount,
-              )}
-            </div>
+            {/* Only when an extra here is booked at a time. */}
+            {rows.some((row) => row.needsTime) && (
+              <div className="fx-ms-summary-item">
+                <span className="fx-ms-summary-icon">
+                  <CalendarDays size={18} />
+                </span>
+                {sprintf(
+                  _n("%s Slot selected", "%s Slots selected", slotCount),
+                  slotCount,
+                )}
+              </div>
+            )}
             <div className="fx-ms-summary-item">
               <span className="fx-ms-summary-icon">
                 <Wallet size={18} />

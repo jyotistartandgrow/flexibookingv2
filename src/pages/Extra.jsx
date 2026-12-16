@@ -57,20 +57,22 @@ function ExtraProductTitle({ product }) {
   const typeLabel = String(product.type_label ?? "").trim();
 
   return (
-    <h4 className="fx-extra-product-title">
-      <span
-        title={[product.extra_name, product.owner_label]
-          .filter(Boolean)
-          .join(" ")}
-      >
-        {product.extra_name} {product.owner_label}
-      </span>
+    <>
       {typeLabel && (
         <span className="fx-extra-type-badge" title={typeLabel}>
           {typeLabel}
         </span>
       )}
-    </h4>
+      <h4 className="fx-extra-product-title">
+        <span
+          title={[product.extra_name, product.owner_label]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          {product.extra_name} {product.owner_label}
+        </span>
+      </h4>
+    </>
   );
 }
 
@@ -126,6 +128,26 @@ export default function Extra(props) {
   // from the order summary when the visitor comes back to this step.
   const [extraTimes, setExtraTimes] = useState({});
   const [showTimesDialog, setShowTimesDialog] = useState(false);
+  // Date flow: clicking a box selects the extra (quantity 1), or unselects
+  // it; quantity and slot are then chosen in the Selected Extras popup.
+  // Gift cards keep the +/- buttons and are never marked active.
+  const isExtraActive = (product) =>
+    !gift && Number(quantities[extraKey(product)]) > 0;
+  const onExtraBoxClick = (product) => {
+    if (gift) return;
+    const key = extraKey(product);
+    if (Number(quantities[key]) > 0) {
+      setExtraTime(product, null);
+      setQuantities((previous) => {
+        const next = { ...previous };
+        delete next[key];
+        return next;
+      });
+      return;
+    }
+    if (!(Number(product.cap_left) > 0) || isPoolFull(product)) return;
+    setQuantities((previous) => ({ ...previous, [key]: 1 }));
+  };
   const [hideCapLeft, setHideCapLeft] = useState(false);
 
   // An extra deleted from the order summary while this page is open (the step
@@ -383,7 +405,20 @@ export default function Extra(props) {
   const productTemplate = (product, pp) => {
     if ((!gift && product.cap_left > 0) || gift) {
       return (
-        <div className="fx-extrabox" key={pp}>
+        <div
+          className="fx-extrabox"
+          key={pp}
+          onClick={() => onExtraBoxClick(product)}
+          role={gift ? undefined : "button"}
+          tabIndex={gift ? undefined : 0}
+          aria-pressed={gift ? undefined : isExtraActive(product)}
+          onKeyDown={(e) => {
+            if (!gift && (e.key === "Enter" || e.key === " ")) {
+              e.preventDefault();
+              onExtraBoxClick(product);
+            }
+          }}
+        >
           <div className="fx-extrapicbox">
             <img
               src={getExtraImage(product)}
@@ -394,9 +429,13 @@ export default function Extra(props) {
               {decodeHtml(product.price)}
             </p> */}
           </div>
-          <div className="fx-extracontentbox fx-active-extracontentbox">
+          <div
+            className={`fx-extracontentbox${isExtraActive(product) ? " fx-active-extracontentbox" : ""}`}
+          >
             <ExtraProductTitle product={product} />
-            <i class="pi pi-check-circle"></i>
+            {isExtraActive(product) && (
+              <i className="pi pi-check-circle" aria-hidden="true"></i>
+            )}
             {/* Always render the description slot so cards keep the same layout. */}
             <p>{decodeHtml(product.extra_desc?.trim() || "")}</p>
 
@@ -404,35 +443,37 @@ export default function Extra(props) {
               <p className="fx-extrapicpriceboxright">
                 {decodeHtml(product.price)}
               </p>
-              <i class="pi pi-chevron-right"></i>
-               {gift && (
-              <div className="fx-quantitybox">
-                <button
-                  type="button"
-                  className="decrement"
-                  onClick={() =>
-                    slotbook(extraKey(product), "minus", product.cap_left)
-                  }
-                >
-                  -
-                </button>
-                <input
-                  type="number"
-                  value={quantities[extraKey(product)] || 0}
-                  defaultValue={0}
-                  min={0}
-                  readOnly
-                />
-                <button
-                  type="button"
-                  className="increment"
-                  disabled={isPoolFull(product)}
-                  onClick={() => slotbook(extraKey(product), "add", product.cap_left)}
-                >
-                  +
-                </button>
-              </div>
-               )}
+              <i className="pi pi-chevron-right" aria-hidden="true"></i>
+              {gift && (
+                <div className="fx-quantitybox">
+                  <button
+                    type="button"
+                    className="decrement"
+                    onClick={() =>
+                      slotbook(extraKey(product), "minus", product.cap_left)
+                    }
+                  >
+                    -
+                  </button>
+                  <input
+                    type="number"
+                    value={quantities[extraKey(product)] || 0}
+                    defaultValue={0}
+                    min={0}
+                    readOnly
+                  />
+                  <button
+                    type="button"
+                    className="increment"
+                    disabled={isPoolFull(product)}
+                    onClick={() =>
+                      slotbook(extraKey(product), "add", product.cap_left)
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -616,18 +657,18 @@ export default function Extra(props) {
         showConfirmButton: false,
         timer: 3000,
         icon: "warning",
-        title: __("Please choose capacity"),
+        // Date flow: boxes are selected by clicking; the quantity is chosen
+        // in the popup afterwards.
+        title: gift
+          ? __("Please choose capacity")
+          : __("Please select an extra"),
       });
       return;
     }
 
-    // A booked date and slot: timed extras (and add-on services) need a time
-    // chosen in the Selected Extras popup first. Gifts book no slot yet.
-    if (
-      !gift &&
-      !openDatePurchase &&
-      getSelectedExtras().some(({ product }) => needsExtraTime(product))
-    ) {
+    // Date flow: quantity (and, for timed extras and add-on services on a
+    // booked date, the time) is chosen in the Selected Extras popup.
+    if (!gift) {
       setShowTimesDialog(true);
       return;
     }
@@ -813,7 +854,8 @@ export default function Extra(props) {
         key: extraTimeKey(product, service),
         product,
         quantity,
-        needsTime: needsExtraTime(product),
+        // Open-date purchases book no slot yet: quantity only.
+        needsTime: !openDatePurchase && needsExtraTime(product),
         request: {
           product: {
             id: product.id,
@@ -994,7 +1036,25 @@ export default function Extra(props) {
                     products.map((product, p1) => {
                       if ((!gift && product.cap_left > 0) || gift) {
                         return (
-                          <div className="fx-extrabox" key={p1}>
+                          <div
+                            className="fx-extrabox"
+                            key={p1}
+                            onClick={() => onExtraBoxClick(product)}
+                            role={gift ? undefined : "button"}
+                            tabIndex={gift ? undefined : 0}
+                            aria-pressed={
+                              gift ? undefined : isExtraActive(product)
+                            }
+                            onKeyDown={(e) => {
+                              if (
+                                !gift &&
+                                (e.key === "Enter" || e.key === " ")
+                              ) {
+                                e.preventDefault();
+                                onExtraBoxClick(product);
+                              }
+                            }}
+                          >
                             <div className="fx-extrapicbox">
                               <img
                                 src={getExtraImage(product)}
@@ -1005,9 +1065,16 @@ export default function Extra(props) {
                                 {decodeHtml(product.price)}
                               </p> */}
                             </div>
-                            <div className="fx-extracontentbox fx-active-extracontentbox">
+                            <div
+                              className={`fx-extracontentbox${isExtraActive(product) ? " fx-active-extracontentbox" : ""}`}
+                            >
                               <ExtraProductTitle product={product} />
-                               <i class="pi pi-check-circle"></i>
+                              {isExtraActive(product) && (
+                                <i
+                                  className="pi pi-check-circle"
+                                  aria-hidden="true"
+                                ></i>
+                              )}
                               {/* Always render the description slot so cards keep the same layout. */}
                               <p>
                                 {decodeHtml(product.extra_desc?.trim() || "")}
@@ -1017,8 +1084,125 @@ export default function Extra(props) {
                                 <p className="fx-extrapicpriceboxright">
                                   {decodeHtml(product.price)}
                                 </p>
-                                <i class="pi pi-chevron-right"></i>
-                                 {gift && (
+                                <i
+                                  className="pi pi-chevron-right"
+                                  aria-hidden="true"
+                                ></i>
+                                {gift && (
+                                  <div className="fx-quantitybox">
+                                    <button
+                                      type="button"
+                                      className="decrement"
+                                      onClick={() =>
+                                        slotbook(
+                                          extraKey(product),
+                                          "minus",
+                                          product.cap_left,
+                                        )
+                                      }
+                                    >
+                                      -
+                                    </button>
+                                    <input
+                                      type="number"
+                                      value={quantities[extraKey(product)] || 0}
+                                      defaultValue={0}
+                                      min={0}
+                                      readOnly
+                                    />
+                                    <button
+                                      type="button"
+                                      className="increment"
+                                      disabled={isPoolFull(product)}
+                                      onClick={() =>
+                                        slotbook(
+                                          extraKey(product),
+                                          "add",
+                                          product.cap_left,
+                                        )
+                                      }
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }
+                    })}
+                </div>
+              </div>
+
+              <div
+                className={
+                  isVisible == "list"
+                    ? "fx-tabcontent selected"
+                    : "fx-tabcontent"
+                }
+              >
+                {products.length > 0 &&
+                  products.map((product, p2) => {
+                    if ((!gift && product.cap_left > 0) || gift) {
+                      return (
+                        <div
+                          className="fx-extraboxlist"
+                          key={p2}
+                          onClick={() => onExtraBoxClick(product)}
+                          role={gift ? undefined : "button"}
+                          tabIndex={gift ? undefined : 0}
+                          aria-pressed={
+                            gift ? undefined : isExtraActive(product)
+                          }
+                          onKeyDown={(e) => {
+                            if (!gift && (e.key === "Enter" || e.key === " ")) {
+                              e.preventDefault();
+                              onExtraBoxClick(product);
+                            }
+                          }}
+                        >
+                          <div className="fx-extrapicboxlist">
+                            <div className="fx-extra-main-img">
+                              <img
+                                src={getExtraImage(product)}
+                                alt={product.extra_name}
+                                onError={fallbackToDefaultExtraImage}
+                              />
+                            </div>
+                            <span className="fx-servicepiccontentbox">
+                              {product.extra_name}
+                            </span>
+                          </div>
+                          <div
+                            className={`fx-extracontentboxlist${isExtraActive(product) ? " fx-active-extracontentbox" : ""}`}
+                          >
+                            <div className="fx-extra-main-contentbox">
+                              <div className="fx-extra-contentbox">
+                                <ExtraProductTitle product={product} />
+                                {isExtraActive(product) && (
+                                  <i
+                                    className="pi pi-check-circle"
+                                    aria-hidden="true"
+                                  ></i>
+                                )}
+                                {/* Always render the description slot so cards keep the same layout. */}
+                                <p>
+                                  {decodeHtml(product.extra_desc?.trim() || "")}
+                                </p>
+                              </div>
+                              <p className="price">
+                                {" "}
+                                <span>{decodeHtml(product.price)}</span>
+                              </p>
+                            </div>
+
+                            <div className="fx-common">
+                              <i
+                                className="pi pi-chevron-right"
+                                aria-hidden="true"
+                              ></i>
+                              {gift && (
                                 <div className="fx-quantitybox">
                                   <button
                                     type="button"
@@ -1055,99 +1239,8 @@ export default function Extra(props) {
                                     +
                                   </button>
                                 </div>
-                                 )}
-                              </div>
+                              )}
                             </div>
-                          </div>
-                        );
-                      }
-                    })}
-                </div>
-              </div>
-
-              <div
-                className={
-                  isVisible == "list"
-                    ? "fx-tabcontent selected"
-                    : "fx-tabcontent"
-                }
-              >
-                {products.length > 0 &&
-                  products.map((product, p2) => {
-                    if ((!gift && product.cap_left > 0) || gift) {
-                      return (
-                        <div className="fx-extraboxlist" key={p2}>
-                          <div className="fx-extrapicboxlist">
-                            <div className="fx-extra-main-img">
-                              <img
-                                src={getExtraImage(product)}
-                                alt={product.extra_name}
-                                onError={fallbackToDefaultExtraImage}
-                              />
-                            </div>
-                            <span className="fx-servicepiccontentbox">
-                              {product.extra_name}
-                            </span>
-                          </div>
-                          <div className="fx-extracontentboxlist fx-active-extracontentbox">
-                            <div className="fx-extra-main-contentbox">
-                              <div className="fx-extra-contentbox">
-                                <ExtraProductTitle product={product} />
-                                 <i class="pi pi-check-circle"></i>
-                                {/* Always render the description slot so cards keep the same layout. */}
-                                <p>
-                                  {decodeHtml(product.extra_desc?.trim() || "")}
-                                </p>
-                              </div>
-                              <p className="price">
-                                {" "}
-                                <span>{decodeHtml(product.price)}</span>
-                              </p>
-                             
-                            </div>
-                           
-                            <div className="fx-common">
-                               <i class="pi pi-chevron-right"></i>
-                                {gift && (
-                              <div className="fx-quantitybox">
-                                <button
-                                  type="button"
-                                  className="decrement"
-                                  onClick={() =>
-                                    slotbook(
-                                      extraKey(product),
-                                      "minus",
-                                      product.cap_left,
-                                    )
-                                  }
-                                >
-                                  -
-                                </button>
-                                <input
-                                  type="number"
-                                  value={quantities[extraKey(product)] || 0}
-                                  defaultValue={0}
-                                  min={0}
-                                  readOnly
-                                />
-                                <button
-                                  type="button"
-                                  className="increment"
-                                  disabled={isPoolFull(product)}
-                                  onClick={() =>
-                                    slotbook(
-                                      extraKey(product),
-                                      "add",
-                                      product.cap_left,
-                                    )
-                                  }
-                                >
-                                  +
-                                </button>
-                              </div>
-                               )}
-                            </div>
-                           
                           </div>
                         </div>
                       );
