@@ -319,3 +319,45 @@
     }
   }
 }
+
+// Selected Extras popup (Extras step): same layout as the redeem upsell
+// popup, without an image column.
+.fx-selected-extras-dialog {
+  .fx-multi-services .fx-ms-service {
+    grid-template-columns: 260px minmax(0, 1fr) auto;
+  }
+
+  .fx-ms-details {
+    padding: 18px 16px;
+  }
+
+  .fx-ms-name {
+    margin-bottom: 8px;
+  }
+
+  .fx-se-message {
+    margin: 12px 0 0;
+    color: var(--error-color);
+    font-size: var(--small-font-size);
+    line-height: 1.4;
+
+    p {
+      margin: 0 0 8px;
+    }
+  }
+
+  .fx-se-retry {
+    padding: 6px 16px;
+    border: 1px solid var(--primary-color);
+    border-radius: 999px;
+    background: var(--white);
+    color: var(--primary-color);
+    font-size: var(--small-font-size);
+  }
+
+  @media (max-width: 1024px) {
+    .fx-multi-services .fx-ms-service {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
+}

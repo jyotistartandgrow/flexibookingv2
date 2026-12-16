@@ -26,6 +26,7 @@ import { setRecoveredCustomer } from "../store/step4Slice";
 import { __, getLanguageTag } from "../i18n";
 import axiosInstance from "./Interceptor";
 import { decodeHtml } from "./Functions";
+import { findExtraTime } from "./extraTimes";
 
 const truthy = (value) =>
   value === true || value === 1 || value === "1" || value === "true";
@@ -171,16 +172,35 @@ export const buildRecoveredCart = (recovery, priceTemplate = "") => {
     line_key: selection.capacity_line_key || "",
   };
 
-  const extraLines = extras.map((extra) => ({
-    id: Number(extra.id) || extra.id,
-    name: extra.name || "",
-    price: extra.base_price,
-    total: extra.amount,
-    total_formatted: money(extra.amount),
-    slot: "",
-    capacity: extra.quantity,
-    extra_type: extra.extra_type || "local",
-  }));
+  // Chosen extra times sent with /addtocart, by "{type}:{id}:parent:{parent}".
+  const extraTimes =
+    !isGiftSelection(selection) &&
+    selection.capacity_extra_times &&
+    typeof selection.capacity_extra_times === "object"
+      ? selection.capacity_extra_times
+      : {};
+  const selectedExtraIds = toList(selection.extra_svc_ids);
+  const selectedExtraParents = toList(selection.extra_parent_service_ids);
+  const extraLines = extras.map((extra) => {
+    const type = extra.extra_type || "local";
+    const index = selectedExtraIds.indexOf(String(extra.id));
+    const parent =
+      Number(selectedExtraParents[index]) || Number(selection.service_id) || 0;
+    const time = findExtraTime(extraTimes, type, extra.id, parent);
+    return {
+      id: Number(extra.id) || extra.id,
+      name: extra.name || "",
+      price: extra.base_price,
+      total: extra.amount,
+      total_formatted: money(extra.amount),
+      slot: time,
+      capacity: extra.quantity,
+      extra_type: type,
+      extra_parent_service_id: parent,
+      extra_time: time,
+      extra_time_key: time ? `${type}:${extra.id}:parent:${parent}` : "",
+    };
+  });
 
   const discount = positiveNumber(pricing.discount);
   const optionId = positiveNumber(selection.option_value_ids);
