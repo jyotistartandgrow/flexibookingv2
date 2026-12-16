@@ -476,13 +476,13 @@
 }
 
 .fx-booking .fx-extracontentbox.fx-active-extracontentbox,
-.fx-booking .fx-extracontentboxlist.fx-active-extracontentboxlist{
+.fx-booking .fx-extracontentboxlist.fx-active-extracontentbox{
   position: relative;
   border: 1px solid var(--primary-color);
   cursor: pointer;
 }
 
-.fx-active-extracontentboxlist .pi-check-circle {
+.fx-extracontentboxlist.fx-active-extracontentbox .pi-check-circle {
    position: absolute;
    top: 4px;
    right: 4px;

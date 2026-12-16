@@ -1089,7 +1089,7 @@ export default function Extra(props) {
                               {product.extra_name}
                             </span>
                           </div>
-                          <div className="fx-extracontentboxlist fx-active-extracontentboxlist">
+                          <div className="fx-extracontentboxlist fx-active-extracontentbox">
                             <div className="fx-extra-main-contentbox">
                               <div className="fx-extra-contentbox">
                                 <ExtraProductTitle product={product} />
