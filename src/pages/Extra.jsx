@@ -25,9 +25,22 @@ import { setCart } from "../store/step2Slice";
 import Swal from "sweetalert2";
 import useDeviceType from "../Utils/useDeviceType";
 import { __ } from "../i18n";
+import SelectedExtrasDialog from "../components/SelectedExtrasDialog";
+import {
+  extraParentId,
+  extraTimeKey,
+  extraType,
+  needsExtraTime,
+  parentStart,
+} from "../Utils/extraTimes";
 
 // Use the extra's own image from /extras when the API sends one; otherwise
 // (or if that URL fails to load) fall back to the default extra image.
+// Quantities are keyed by type + id: extras of different types can share an
+// id (e.g. global extra 5 and add-on service 5), and keying by id alone made
+// them one entry, so only one of them was booked.
+const extraKey = (item) => `${extraType(item)}:${item?.id}`;
+
 const getExtraImage = (product) =>
   typeof product?.extra_image === "string" && product.extra_image.trim()
     ? product.extra_image.trim()
@@ -87,6 +100,9 @@ export default function Extra(props) {
   const capacity = useSelector((state) => state.step2.capacity);
   const slot = useSelector((state) => state.step2.slot);
   const cart = useSelector((state) => state.step2.cart);
+  // Key of the booking already added to the cart (and maybe held by the
+  // payment step), which a new /addtocart replaces.
+  const bookingKey = useSelector((state) => state.step3.bookingkey);
   // Latest cart for the extras-step setup effect, which must not re-run when
   // the cart's prices change (that reset every quantity to 0 mid-step).
   const cartRef = useRef(cart);
@@ -98,13 +114,18 @@ export default function Extra(props) {
   const [products, setProductsArr] = useState([]);
   const [isVisible, setIsVisible] = useState("grid");
   const [quantities, setQuantities] = useState({});
+  // Chosen start ("HH:mm") of each timed extra, by extraTimeKey. Restored
+  // from the order summary when the visitor comes back to this step.
+  const [extraTimes, setExtraTimes] = useState({});
+  const [showTimesDialog, setShowTimesDialog] = useState(false);
+  const [hideCapLeft, setHideCapLeft] = useState(false);
 
   // An extra deleted from the order summary while this page is open (the step
   // doesn't change, so the list isn't reloaded): drop it from the chosen
   // quantities too, so its card goes back to 0. Other unsaved choices stay.
   const cartExtraIds = (Array.isArray(cart?.extra) ? cart.extra : [])
-    .map((item) => String(item?.id ?? ""))
-    .filter(Boolean)
+    .filter((item) => item?.id !== undefined && item?.id !== null)
+    .map(extraKey)
     .sort()
     .join(",");
   const prevCartExtraIdsRef = useRef(cartExtraIds);
@@ -209,11 +230,17 @@ export default function Extra(props) {
       dispatch(setEditingExtras(false));
     }
     const bookedQuantities = {};
+    const bookedTimes = {};
     (Array.isArray(cart.extra) ? cart.extra : []).forEach((item) => {
       const quantity = Number(item?.capacity) || 0;
-      if (item?.id && quantity > 0) bookedQuantities[item.id] = quantity;
+      if (item?.id && quantity > 0) bookedQuantities[extraKey(item)] = quantity;
+      if (item?.extra_time_key && item?.extra_time) {
+        bookedTimes[item.extra_time_key] = item.extra_time;
+      }
     });
     setQuantities({});
+    setExtraTimes(bookedTimes);
+    setShowTimesDialog(false);
     if (date && service) {
       const extrasUrl = `/extras?date=${moment(date).format(
         "YYYY-MM-DD",
@@ -239,6 +266,7 @@ export default function Extra(props) {
                 ? data.data.extras
                 : [];
             dispatch(setHasExtras(extraList.length > 0));
+            setHideCapLeft(Boolean(data?.ui?.hidden_cap_left_text));
 
             setProductsArr(
               extraList.map((product) => ({
@@ -247,7 +275,7 @@ export default function Extra(props) {
               })),
             );
             // Keep only booked extras still offered for this date/slot.
-            const offered = new Set(extraList.map((p) => String(p.id)));
+            const offered = new Set(extraList.map(extraKey));
             setQuantities(
               Object.fromEntries(
                 Object.entries(bookedQuantities).filter(([id]) =>
@@ -265,6 +293,11 @@ export default function Extra(props) {
                     }
                   : {}),
                 ...bundleGuestFields(gift, cart.service?.[0]),
+                ...(!gift && store.getState().step3.bookingkey
+                  ? {
+                      previous_booking_key: store.getState().step3.bookingkey,
+                    }
+                  : {}),
                 service_id: service,
                 date: moment(date).format("YYYY-MM-DD"),
                 total_service_booking: totalServiceBooking,
@@ -367,14 +400,14 @@ export default function Extra(props) {
                   type="button"
                   className="decrement"
                   onClick={() =>
-                    slotbook(product.id, "minus", product.cap_left)
+                    slotbook(extraKey(product), "minus", product.cap_left)
                   }
                 >
                   -
                 </button>
                 <input
                   type="number"
-                  value={quantities[product.id] || 0}
+                  value={quantities[extraKey(product)] || 0}
                   defaultValue={0}
                   min={0}
                   readOnly
@@ -383,7 +416,7 @@ export default function Extra(props) {
                   type="button"
                   className="increment"
                   disabled={isPoolFull(product)}
-                  onClick={() => slotbook(product.id, "add", product.cap_left)}
+                  onClick={() => slotbook(extraKey(product), "add", product.cap_left)}
                 >
                   +
                 </button>
@@ -421,7 +454,7 @@ export default function Extra(props) {
   );
   const poolUsed = {};
   products.forEach((product) => {
-    const quantity = Number(quantities[product.id]) || 0;
+    const quantity = Number(quantities[extraKey(product)]) || 0;
     if (!quantity) return;
     (Array.isArray(product.resource_pools)
       ? product.resource_pools
@@ -439,10 +472,11 @@ export default function Extra(props) {
         (poolLimits[String(pool.id)] ?? Infinity),
     );
 
+  // id: the extra's extraKey (type + id).
   const slotbook = (id, type, capacity_left) => {
     const currentCount = quantities[id] || 0;
     if (type === "add") {
-      const product = products.find((item) => String(item.id) === String(id));
+      const product = products.find((item) => extraKey(item) === id);
       if (isPoolFull(product)) return;
       if (!gift && currentCount >= capacity_left) {
         Swal.fire({
@@ -506,19 +540,22 @@ export default function Extra(props) {
     return data;
   };
 
-  const applyExtrasPrice = (selectedExtras, data) => {
+  // timeLabels: { extraTimeKey: "13:00 - 13:30" } for the timed extras.
+  const applyExtrasPrice = (selectedExtras, data, timeLabels = {}) => {
     // /addtocart pricing lists each extra with its line total; match by id and
     // type. /price-format only has extra_total, in the order they were sent.
     const pricedExtras = Array.isArray(data?.data?.extras)
       ? data.data.extras
       : [];
     const extraArr = selectedExtras.map(({ id, product, quantity }, key) => {
-      const extraType = product?.extra_type || "local";
+      const type = extraType(product);
       const priced = pricedExtras.find(
         (item) =>
           String(item?.id) === String(id) &&
-          (item?.extra_type || "local") === extraType,
+          (item?.extra_type || "local") === type,
       );
+      const timeKey = extraTimeKey(product, service);
+      const time = !gift && extraTimes[timeKey] ? extraTimes[timeKey] : "";
       return {
         id: parseInt(id),
         name: product?.extra_name,
@@ -527,9 +564,13 @@ export default function Extra(props) {
         total_formatted: priced
           ? priced.total_formatted
           : data?.data?.extra_total?.[key],
-        slot: "",
+        // Shown under the extra in the order summary.
+        slot: time ? timeLabels[timeKey] || time : "",
         capacity: quantity,
-        extra_type: product?.extra_type || "local",
+        extra_type: type,
+        extra_parent_service_id: extraParentId(product, service),
+        extra_time: time,
+        extra_time_key: time ? timeKey : "",
       };
     });
     dispatch(
@@ -568,31 +609,87 @@ export default function Extra(props) {
       return;
     }
 
-    const selectedExtras = selectedIds.map((id) => ({
-      product: products.find((product) => String(product.id) === id),
-      id,
-      quantity: quantities[id],
-    }));
+    // A booked date and slot: timed extras (and add-on services) need a time
+    // chosen in the Selected Extras popup first. Gifts book no slot yet.
+    if (
+      !gift &&
+      !openDatePurchase &&
+      getSelectedExtras().some(({ product }) => needsExtraTime(product))
+    ) {
+      setShowTimesDialog(true);
+      return;
+    }
+    await bookSelectedExtras();
+  };
+
+  // The extras with a quantity (quantities are keyed by extraKey).
+  const getSelectedExtras = () =>
+    Object.keys(quantities)
+      .filter((key) => quantities[key] > 0)
+      .map((key) => {
+        const product = products.find((item) => extraKey(item) === key);
+        return {
+          product,
+          id: product ? String(product.id) : "",
+          quantity: quantities[key],
+        };
+      })
+      .filter(({ product }) => product);
+
+  // timeLabels: from the Selected Extras popup, for the order summary.
+  const bookSelectedExtras = async (timeLabels = {}) => {
+    const selectedExtras = getSelectedExtras();
+    if (selectedExtras.length === 0) return;
     const { extraIdStr, capacityStr, extraTypeStr } =
       getExtraParams(selectedExtras);
     // Add to cart first: if the server refuses the extras (e.g. two massages
-    // sharing one resource pool slot), nothing is added to the order summary
-    // and the chosen quantities stay so the visitor can adjust them.
-    const added = await addtocart(extraIdStr, capacityStr, extraTypeStr);
-    if (!added) return;
-    await updateSummaryAndContinue(selectedExtras, added.pricing);
+    // sharing one resource pool slot, or an extra time just sold out),
+    // nothing is added to the order summary and the chosen quantities and
+    // times stay so the visitor can adjust them.
+    const added = await addtocart(
+      extraIdStr,
+      capacityStr,
+      extraTypeStr,
+      gift ? {} : extraBookingFields(selectedExtras),
+    );
+    if (!added) return false;
+    setShowTimesDialog(false);
+    await updateSummaryAndContinue(selectedExtras, added.pricing, timeLabels);
+    return true;
+  };
+
+  // Owner service of each extra (bundles: the component offering it) and the
+  // chosen extra times, as /addtocart takes them.
+  const extraBookingFields = (selectedExtras) => {
+    const times = {};
+    selectedExtras.forEach(({ product }) => {
+      const key = extraTimeKey(product, service);
+      if (needsExtraTime(product) && extraTimes[key]) {
+        times[key] = extraTimes[key];
+      }
+    });
+    return {
+      extra_parent_service_ids: selectedExtras
+        .map(({ product }) => extraParentId(product, service))
+        .join(","),
+      capacity_extra_times: times,
+    };
   };
 
   // bookingPricing: the price /addtocart returned for the booking. Without it
   // (older API) the summary is priced with /price-format.
-  const updateSummaryAndContinue = async (selectedExtras, bookingPricing) => {
+  const updateSummaryAndContinue = async (
+    selectedExtras,
+    bookingPricing,
+    timeLabels = {},
+  ) => {
     try {
       dispatch(setLoading(true));
       const data =
         bookingPricing?.total_formated !== undefined
           ? { status: 200, data: bookingPricing }
           : await fetchExtrasPrice(selectedExtras);
-      applyExtrasPrice(selectedExtras, data);
+      applyExtrasPrice(selectedExtras, data, timeLabels);
     } catch (error) {
       // The booking itself succeeded; only the summary refresh failed.
       console.error("Unable to update the order summary.", error);
@@ -604,9 +701,19 @@ export default function Extra(props) {
 
   // Truthy (the response data, with .pricing) when the server accepted the
   // booking and its extras; false otherwise.
-  const addtocart = async (extraIdParam, bookParam, extraTypesParam = null) => {
+  const addtocart = async (
+    extraIdParam,
+    bookParam,
+    extraTypesParam = null,
+    extraFields = {},
+  ) => {
     try {
-      return await addtocartRequest(extraIdParam, bookParam, extraTypesParam);
+      return await addtocartRequest(
+        extraIdParam,
+        bookParam,
+        extraTypesParam,
+        extraFields,
+      );
     } catch (error) {
       console.error("Unable to add to cart.", error);
       Swal.fire({
@@ -628,6 +735,7 @@ export default function Extra(props) {
     extraIdParam,
     bookParam,
     extraTypesParam = null,
+    extraFields = {},
   ) => {
     dispatch(setLoading(true));
     const { data } = await axiosInstance.post(`/addtocart`, {
@@ -655,6 +763,10 @@ export default function Extra(props) {
         cart.service?.[0]?.selected_component_slots || [],
       option_value_ids:
         selectedServiceOptionId > 0 ? selectedServiceOptionId : null,
+      // Releases the places the payment step held for the booking this one
+      // replaces, so they don't count against it.
+      ...(!gift && bookingKey ? { previous_booking_key: bookingKey } : {}),
+      ...extraFields,
     });
     if (data && data.status == 200 && data.data.booking_string) {
       dispatch(setExtracapacity(bookParam));
@@ -676,6 +788,66 @@ export default function Extra(props) {
       dispatch(setLoading(false));
       return false;
     }
+  };
+
+  // Rows of the Selected Extras popup.
+  const mainService = cart.service?.[0];
+  const parentGuests =
+    selectedBundleId === 0 && mainService?.participant_guests?.length > 0
+      ? mainService.participant_guests
+      : null;
+  const timeRows = showTimesDialog
+    ? getSelectedExtras().map(({ product, quantity }) => ({
+        key: extraTimeKey(product, service),
+        product,
+        quantity,
+        needsTime: needsExtraTime(product),
+        request: {
+          product: {
+            id: product.id,
+            extra_type: extraType(product),
+            extra_parent_service_id: extraParentId(product, service),
+          },
+          serviceId: service,
+          date: moment(date).format("YYYY-MM-DD"),
+          start: parentStart(product, mainService, service, slot),
+          quantity,
+          // The line the payment step held this booking under, so its own
+          // places aren't counted as taken.
+          lineKey:
+            mainService?.line_key || (bookingKey ? `order:${bookingKey}` : ""),
+          // The main booking's participants share capacity with add-on
+          // services offered by that same service.
+          parentGuests:
+            extraParentId(product, service) === Number(service)
+              ? parentGuests
+              : null,
+        },
+      }))
+    : [];
+
+  const setExtraTime = (product, time) =>
+    setExtraTimes((previous) => {
+      const key = extraTimeKey(product, service);
+      if ((previous[key] || "") === (time || "")) return previous;
+      const next = { ...previous };
+      if (time) next[key] = time;
+      else delete next[key];
+      return next;
+    });
+
+  const removeTimedExtra = (product) => {
+    setExtraTime(product, null);
+    const key = extraKey(product);
+    const othersLeft = Object.keys(quantities).some(
+      (other) => other !== key && Number(quantities[other]) > 0,
+    );
+    if (!othersLeft) setShowTimesDialog(false);
+    setQuantities((previous) => {
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
   };
 
   const skipextra = async () => {
@@ -838,7 +1010,7 @@ export default function Extra(props) {
                                     className="decrement"
                                     onClick={() =>
                                       slotbook(
-                                        product.id,
+                                        extraKey(product),
                                         "minus",
                                         product.cap_left,
                                       )
@@ -848,7 +1020,7 @@ export default function Extra(props) {
                                   </button>
                                   <input
                                     type="number"
-                                    value={quantities[product.id] || 0}
+                                    value={quantities[extraKey(product)] || 0}
                                     defaultValue={0}
                                     min={0}
                                     readOnly
@@ -859,7 +1031,7 @@ export default function Extra(props) {
                                     disabled={isPoolFull(product)}
                                     onClick={() =>
                                       slotbook(
-                                        product.id,
+                                        extraKey(product),
                                         "add",
                                         product.cap_left,
                                       )
@@ -922,7 +1094,7 @@ export default function Extra(props) {
                                   className="decrement"
                                   onClick={() =>
                                     slotbook(
-                                      product.id,
+                                      extraKey(product),
                                       "minus",
                                       product.cap_left,
                                     )
@@ -932,7 +1104,7 @@ export default function Extra(props) {
                                 </button>
                                 <input
                                   type="number"
-                                  value={quantities[product.id] || 0}
+                                  value={quantities[extraKey(product)] || 0}
                                   defaultValue={0}
                                   min={0}
                                   readOnly
@@ -943,7 +1115,7 @@ export default function Extra(props) {
                                   disabled={isPoolFull(product)}
                                   onClick={() =>
                                     slotbook(
-                                      product.id,
+                                      extraKey(product),
                                       "add",
                                       product.cap_left,
                                     )
@@ -1012,6 +1184,20 @@ export default function Extra(props) {
           )}
         </div>
       </div>
+      <SelectedExtrasDialog
+        visible={showTimesDialog && step === "extrastep"}
+        rows={timeRows}
+        times={extraTimes}
+        hideCapLeft={hideCapLeft}
+        isPoolFull={isPoolFull}
+        onQuantity={(product, value) =>
+          setQuantities((previous) => ({ ...previous, [product.id]: value }))
+        }
+        onSlot={setExtraTime}
+        onRemove={removeTimedExtra}
+        onClose={() => setShowTimesDialog(false)}
+        onContinue={(timeLabels) => bookSelectedExtras(timeLabels)}
+      />
       <div
         className="fx-bottom-bar"
         style={{ display: step === "extrastep" ? "block" : "none" }}

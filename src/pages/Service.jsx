@@ -75,6 +75,9 @@ export default function Service(props) {
   const step = useSelector((state) => state.step1.step);
   const gift = useSelector((state) => state.step1.gift);
   const opendatepurchase = useSelector((state) => state.step1.opendatepurchase);
+  // Key of the booking already added to the cart (and maybe held by the
+  // payment step), which a new /addtocart replaces.
+  const bookingKey = useSelector((state) => state.step3.bookingkey);
   const all = useSelector((state) => state.step1.all);
   const category = useSelector((state) => state.step1.category);
   const serviceID = useSelector((state) => state.step2.service);
@@ -2173,6 +2176,9 @@ export default function Service(props) {
         bundleId > 0 ? selectedBundleComponentSlots : [],
       option_value_ids:
         selectedServiceOptionId > 0 ? selectedServiceOptionId : null,
+      // Releases the places the payment step held for the booking this one
+      // replaces, so they don't count against it.
+      ...(!gift && bookingKey ? { previous_booking_key: bookingKey } : {}),
     });
     if (data && data.status == 200 && data.data.booking_string) {
       dispatch(setBookingkey(data.data.booking_string));
