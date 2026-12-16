@@ -140,7 +140,14 @@ function SelectedExtraRow({
     <article className="fx-ms-service">
       <div className="fx-ms-info">
         <div className="fx-ms-details">
-          <h3 className="fx-ms-name">{product.extra_name}</h3>
+          <h3 className="fx-ms-name fx-extra-product-title">
+            <span>{product.extra_name}</span>
+            {String(product.type_label ?? "").trim() && (
+              <span className="fx-extra-type-badge">
+                {String(product.type_label).trim()}
+              </span>
+            )}
+          </h3>
           {product.owner_label && (
             <p className="fx-ms-description">{product.owner_label}</p>
           )}

@@ -1,12 +1,28 @@
 /* service card section */
+/* One line: the name shortens with "…" so the type badge is never clipped
+   by the fixed-height card headings. */
 .fx-booking .fx-extra-product-title {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fx-booking .fx-extra-product-title > span:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .fx-booking .fx-extra-product-title .fx-extra-type-badge {
+  flex: 0 0 auto;
+  max-width: 60%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   display: inline-block;
   padding: 3px 7px;
   border-radius: 4px;
