@@ -6,6 +6,7 @@ import "primeicons/primeicons.css";
 import { Carousel } from "primereact/carousel";
 import axiosInstance, { cachedGet, isCached } from "../Utils/Interceptor";
 import moment from "moment";
+import AddBoxIcon from "../assets/box-plus-icon.svg";
 import {
   decodeHtml,
   formatExtrasTimeSlot,
@@ -58,11 +59,6 @@ function ExtraProductTitle({ product }) {
 
   return (
     <>
-      {typeLabel && (
-        <span className="fx-extra-type-badge" title={typeLabel}>
-          {typeLabel}
-        </span>
-      )}
       <h4 className="fx-extra-product-title">
         <span
           title={[product.extra_name, product.owner_label]
@@ -71,6 +67,11 @@ function ExtraProductTitle({ product }) {
         >
           {product.extra_name} {product.owner_label}
         </span>
+        {typeLabel && (
+        <span className="fx-extra-type-badge" title={typeLabel}>
+           <img src={AddBoxIcon} alt="Add Box" width="20" height="20" />
+        </span>
+      )}
       </h4>
     </>
   );
