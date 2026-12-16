@@ -468,6 +468,34 @@
   float: left;
 }
 
+.fx-booking .fx-extracontentbox .fx-common .pi-chevron-right{
+  font-size: 16px;
+  color: var(--primary-color);
+  float: right;
+  margin-top: 8px;
+}
+
+.fx-booking .fx-extracontentbox.fx-active-extracontentbox,
+.fx-booking .fx-extracontentboxlist.fx-active-extracontentboxlist{
+  position: relative;
+  border: 1px solid var(--primary-color);
+  cursor: pointer;
+}
+
+.fx-active-extracontentboxlist .pi-check-circle {
+   position: absolute;
+   top: 4px;
+   right: 4px;
+   color: var(--primary-color);
+}
+
+.fx-active-extracontentbox .pi-check-circle{
+   position: absolute;
+   top: 8px;
+   right: 8px;
+   color: var(--primary-color);
+}
+
 .fx-booking .fx-extracontentbox .fx-common .fx-quantitybox button {
   width: 27px;
   height: 27px;

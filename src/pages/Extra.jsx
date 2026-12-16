@@ -394,8 +394,9 @@ export default function Extra(props) {
               {decodeHtml(product.price)}
             </p> */}
           </div>
-          <div className="fx-extracontentbox">
+          <div className="fx-extracontentbox fx-active-extracontentbox">
             <ExtraProductTitle product={product} />
+            <i class="pi pi-check-circle"></i>
             {/* Always render the description slot so cards keep the same layout. */}
             <p>{decodeHtml(product.extra_desc?.trim() || "")}</p>
 
@@ -403,6 +404,8 @@ export default function Extra(props) {
               <p className="fx-extrapicpriceboxright">
                 {decodeHtml(product.price)}
               </p>
+              <i class="pi pi-chevron-right"></i>
+               {gift && (
               <div className="fx-quantitybox">
                 <button
                   type="button"
@@ -429,6 +432,7 @@ export default function Extra(props) {
                   +
                 </button>
               </div>
+               )}
             </div>
           </div>
         </div>
@@ -1001,8 +1005,9 @@ export default function Extra(props) {
                                 {decodeHtml(product.price)}
                               </p> */}
                             </div>
-                            <div className="fx-extracontentbox">
+                            <div className="fx-extracontentbox fx-active-extracontentbox">
                               <ExtraProductTitle product={product} />
+                               <i class="pi pi-check-circle"></i>
                               {/* Always render the description slot so cards keep the same layout. */}
                               <p>
                                 {decodeHtml(product.extra_desc?.trim() || "")}
@@ -1012,6 +1017,8 @@ export default function Extra(props) {
                                 <p className="fx-extrapicpriceboxright">
                                   {decodeHtml(product.price)}
                                 </p>
+                                <i class="pi pi-chevron-right"></i>
+                                 {gift && (
                                 <div className="fx-quantitybox">
                                   <button
                                     type="button"
@@ -1048,6 +1055,7 @@ export default function Extra(props) {
                                     +
                                   </button>
                                 </div>
+                                 )}
                               </div>
                             </div>
                           </div>
@@ -1081,10 +1089,11 @@ export default function Extra(props) {
                               {product.extra_name}
                             </span>
                           </div>
-                          <div className="fx-extracontentboxlist">
+                          <div className="fx-extracontentboxlist fx-active-extracontentboxlist">
                             <div className="fx-extra-main-contentbox">
                               <div className="fx-extra-contentbox">
                                 <ExtraProductTitle product={product} />
+                                 <i class="pi pi-check-circle"></i>
                                 {/* Always render the description slot so cards keep the same layout. */}
                                 <p>
                                   {decodeHtml(product.extra_desc?.trim() || "")}
@@ -1094,8 +1103,12 @@ export default function Extra(props) {
                                 {" "}
                                 <span>{decodeHtml(product.price)}</span>
                               </p>
+                             
                             </div>
+                           
                             <div className="fx-common">
+                               <i class="pi pi-chevron-right"></i>
+                                {gift && (
                               <div className="fx-quantitybox">
                                 <button
                                   type="button"
@@ -1132,7 +1145,9 @@ export default function Extra(props) {
                                   +
                                 </button>
                               </div>
+                               )}
                             </div>
+                           
                           </div>
                         </div>
                       );
@@ -1199,7 +1214,10 @@ export default function Extra(props) {
         hideCapLeft={hideCapLeft}
         isPoolFull={isPoolFull}
         onQuantity={(product, value) =>
-          setQuantities((previous) => ({ ...previous, [product.id]: value }))
+          setQuantities((previous) => ({
+            ...previous,
+            [extraKey(product)]: value,
+          }))
         }
         onSlot={setExtraTime}
         onRemove={removeTimedExtra}

@@ -320,19 +320,149 @@
   }
 }
 
-// Selected Extras popup (Extras step): same layout as the redeem upsell
-// popup, without an image column.
+// Selected Extras popup (Extras step): one card per extra, with the extra on
+// the left and its time slots on the right.
 .fx-selected-extras-dialog {
+  // Only the list scrolls; the header and footer always stay in view.
+  .fx-multi-services {
+    max-height: 90vh;
+  }
+
+  .fx-multi-services .fx-ms-header {
+    margin-bottom: 16px;
+  }
+
+  .fx-multi-services .fx-ms-list {
+    flex: 0 1 auto;
+    gap: 8px;
+    min-height: 0;
+    max-height: none;
+  }
+
   .fx-multi-services .fx-ms-service {
-    grid-template-columns: 260px minmax(0, 1fr) auto;
+    flex: none;
+    grid-template-columns: 250px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 16px;
+    padding: 12px 16px;
+    border-radius: var(--fx-border-large-radius);
   }
 
-  .fx-ms-details {
-    padding: 18px 16px;
+  .fx-se-info {
+    min-width: 0;
   }
 
-  .fx-ms-name {
+  // Name, description, price and quantity match the extra's card on the
+  // Extras step (.fx-extracontentbox in card.scss).
+  .fx-multi-services .fx-se-info .fx-ms-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 0 0 2px;
+    font-size: var(--card-headingsize);
+    font-weight: 400;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  // The badge's own styles only apply inside .fx-booking.
+  .fx-extra-type-badge {
+    padding: 3px 7px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--primary-color) 10%, white);
+    color: var(--primary-color);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .fx-multi-services .fx-ms-description {
+    margin: 0;
+    font-weight: 300;
+    line-height: 1.5;
+  }
+
+  .fx-se-info .fx-ms-description {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .fx-se-amount {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 8px;
+  }
+
+  .fx-se-price {
+    color: var(--primary-color);
+    font-size: var(--normal-descriptionsize);
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  .fx-multi-services .fx-ms-quantity {
+    gap: 0;
+    margin: 0;
+    font-size: var(--normal-descriptionsize);
+
+    span {
+      min-width: 30px;
+      text-align: center;
+    }
+
+    button {
+      width: 27px;
+      height: 27px;
+      font-size: var(--normal-descriptionsize);
+      line-height: 1;
+
+      &:disabled {
+        color: var(--darkgrey);
+        opacity: 0.35;
+      }
+    }
+  }
+
+  .fx-multi-services .fx-ms-remove {
+    align-self: start;
+    margin: -4px -6px 0 0;
+    padding: 8px;
+    border-radius: 50%;
+    color: var(--grey);
+
+    &:hover {
+      background: color-mix(in srgb, var(--error-color) 8%, var(--white));
+      color: var(--error-color);
+    }
+  }
+
+  .fx-multi-services .fx-ms-slots {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-self: stretch;
+    padding-left: 16px;
+  }
+
+  .fx-multi-services .fx-ms-slots-title {
     margin-bottom: 8px;
+    color: var(--darkgrey);
+    font-weight: 600;
+  }
+
+  .fx-multi-services .fx-ms-slot-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+  }
+
+  .fx-multi-services .fx-ms-slot {
+    gap: 4px;
+    padding: 8px 12px;
   }
 
   .fx-se-message {
@@ -355,9 +485,49 @@
     font-size: var(--small-font-size);
   }
 
-  @media (max-width: 1024px) {
+  // Keep the two columns on tablets, where the shared layout stacks them.
+  @media (min-width: 641px) and (max-width: 1024px) {
+    .fx-multi-services .fx-ms-service {
+      grid-template-columns: 210px minmax(0, 1fr) auto;
+      gap: 12px;
+      padding: 12px;
+    }
+
+    .fx-multi-services .fx-ms-slots {
+      grid-column: 2;
+      padding-left: 12px;
+      border-left: 1px solid var(--border-color);
+    }
+
+    .fx-multi-services .fx-ms-remove {
+      grid-column: 3;
+    }
+  }
+
+  // Phones: too narrow for two columns, so the slots go under the extra.
+  @media (max-width: 640px) {
     .fx-multi-services .fx-ms-service {
       grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px 8px;
+      padding: 12px;
+    }
+
+    .fx-se-info {
+      grid-column: 1 / -1;
+      grid-row: 1;
+    }
+
+    .fx-multi-services .fx-ms-name {
+      padding-right: 36px;
+    }
+
+    .fx-multi-services .fx-ms-slots {
+      padding: 10px 0 0;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .fx-multi-services .fx-ms-slot-grid {
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
     }
   }
 }

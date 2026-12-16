@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, Minus, Plus, Trash2, Wallet, X } from "lucide-react";
+import { CalendarDays, Trash2, Wallet, X } from "lucide-react";
 import { Dialog } from "primereact/dialog";
 import Swal from "sweetalert2";
 import TimeSlotCard from "./TimeSlotCard";
@@ -79,10 +79,9 @@ function SelectedExtraRow({
       ? decodeHtml(slot.price_formatted)
       : decodeHtml(product.price);
 
+  const selectedSlot = slots.find((slot) => slot.from === time);
+
   const renderSlots = () => {
-    if (!row.needsTime) {
-      return <p className="fx-ms-description">{__("No time slot needed.")}</p>;
-    }
     if (!availability || availability.loading) {
       return (
         <p className="fx-ms-description" role="status">
@@ -138,20 +137,23 @@ function SelectedExtraRow({
 
   return (
     <article className="fx-ms-service">
-      <div className="fx-ms-info">
-        <div className="fx-ms-details">
-          <h3 className="fx-ms-name fx-extra-product-title">
-            <span>{product.extra_name}</span>
-            {String(product.type_label ?? "").trim() && (
-              <span className="fx-extra-type-badge">
-                {String(product.type_label).trim()}
-              </span>
-            )}
-          </h3>
-          {product.owner_label && (
-            <p className="fx-ms-description">{product.owner_label}</p>
+      {/* Same look as the extra's card on the Extras step. */}
+      <div className="fx-se-info">
+        <h3 className="fx-ms-name fx-extra-product-title">
+          <span>
+            {product.extra_name} {product.owner_label}
+          </span>
+          {String(product.type_label ?? "").trim() && (
+            <span className="fx-extra-type-badge">
+              {String(product.type_label).trim()}
+            </span>
           )}
-          <p className="fx-ms-description">{decodeHtml(product.price)}</p>
+        </h3>
+        <p className="fx-ms-description">
+          {decodeHtml(product.extra_desc?.trim() || "")}
+        </p>
+        <div className="fx-se-amount">
+          <span className="fx-se-price">{unitFormatted(selectedSlot)}</span>
           <div className="fx-ms-quantity">
             <button
               type="button"
@@ -162,7 +164,7 @@ function SelectedExtraRow({
               disabled={lower == null}
               onClick={() => onQuantity(lower)}
             >
-              <Minus size={12} />
+              -
             </button>
             <span aria-live="polite">{quantity}</span>
             <button
@@ -174,17 +176,21 @@ function SelectedExtraRow({
               disabled={higher == null}
               onClick={() => onQuantity(higher)}
             >
-              <Plus size={12} />
+              +
             </button>
           </div>
         </div>
       </div>
 
       <div className="fx-ms-slots">
-        <h4 className="fx-ms-slots-title">
-          {row.needsTime ? __("Select time slot") : __("Time slot")}
-        </h4>
-        {renderSlots()}
+        {row.needsTime ? (
+          <>
+            <h4 className="fx-ms-slots-title">{__("Select time slot")}</h4>
+            {renderSlots()}
+          </>
+        ) : (
+          <p className="fx-ms-description">{__("No time slot needed.")}</p>
+        )}
       </div>
 
       <button
@@ -193,7 +199,7 @@ function SelectedExtraRow({
         aria-label={sprintf(__("Remove %s"), product.extra_name)}
         onClick={onRemove}
       >
-        <Trash2 size={22} />
+        <Trash2 size={20} />
       </button>
     </article>
   );
@@ -355,7 +361,7 @@ export default function SelectedExtrasDialog({
       onHide={onClose}
       showHeader={false}
       className="fx-redeem-selected-services-dialog fx-selected-extras-dialog"
-      style={{ width: "1080px", maxWidth: "calc(100vw - 32px)" }}
+      style={{ width: "1000px", maxWidth: "calc(100vw - 32px)" }}
       contentStyle={{ padding: 0 }}
     >
       <section className="fx-multi-services">
