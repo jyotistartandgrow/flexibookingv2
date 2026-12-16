@@ -58,10 +58,18 @@ function ExtraProductTitle({ product }) {
 
   return (
     <h4 className="fx-extra-product-title">
-      <span>
+      <span
+        title={[product.extra_name, product.owner_label]
+          .filter(Boolean)
+          .join(" ")}
+      >
         {product.extra_name} {product.owner_label}
       </span>
-      {typeLabel && <span className="fx-extra-type-badge">{typeLabel}</span>}
+      {typeLabel && (
+        <span className="fx-extra-type-badge" title={typeLabel}>
+          {typeLabel}
+        </span>
+      )}
     </h4>
   );
 }
