@@ -36,6 +36,21 @@
   margin-right: 4px;
 }
 
+span.fx-extra-type-badge {
+    font-size: 14px;
+    position: absolute;
+    top: 0px;
+    right: 0px;
+    background: color-mix(in srgb, var(--primary-color) 10%, white);
+        font-size: 12px;
+    position: absolute;
+    top: 0px;
+    right: 0px;
+    padding: 1px 5px;
+    border-radius: 0px 4px 0px 4px;
+    color: #00818a;
+}
+
 .fx-booking .fx-servicecontainer {
   display: flex;
   gap: 16px;
@@ -381,6 +396,8 @@
   padding: 16px;
   background: var(--white);
   border-radius: 8px;
+  position: relative;
+  cursor: pointer;
 }
 
 .fx-booking .fx-extracontainer .fx-extrabox .fx-extracontentbox p {
