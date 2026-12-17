@@ -1092,3 +1092,13 @@ button[type="button"].p-carousel-next {
   opacity: 0.35;
   cursor: not-allowed;
 }
+
+// Extras: checked box in the theme color. A native checkbox ignores
+// background, so its color is set with accent-color.
+.fx-booking .fx-extra-checkbox {
+  flex: none;
+  align-self: flex-end;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary-color);
+}
