@@ -1,7 +1,17 @@
 import axios from "axios";
 import { initI18n } from "../i18n";
 
-const apiBaseUrl = import.meta.env.VITE_API_URL;
+// Absolute even when VITE_API_URL is a path (the dev server's /wp-json proxy,
+// vite.config.js): helpers derive sibling REST URLs from this base (e.g.
+// bm-capacity/v1), and axios would prefix a relative one with the base again.
+const apiBaseUrl = (() => {
+  const url = import.meta.env.VITE_API_URL;
+  try {
+    return new URL(url, window.location.origin).href;
+  } catch {
+    return url;
+  }
+})();
 
 const axiosInstance = axios.create({
   baseURL: apiBaseUrl,

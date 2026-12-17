@@ -125,6 +125,24 @@ const INVALID_NONCE_CODES = new Set([
   "rest_cookie_invalid_nonce",
 ]);
 
+// Dev server with the /wp-json proxy (vite.config.js): the API base is a
+// relative path, so the absolute FlexiCart URLs from /settings are sent through
+// the proxy (same origin, cookies kept). Production uses them unchanged.
+const toSameOrigin = (url) => {
+  const apiBase = String(import.meta.env.VITE_API_URL || "");
+  if (!import.meta.env.DEV || !apiBase.startsWith("/")) {
+    return url;
+  }
+  try {
+    const parsed = new URL(url, window.location.href);
+    return parsed.origin === window.location.origin
+      ? url
+      : `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return url;
+  }
+};
+
 const sendJson = async (url, body, { signal, refreshNonce = false } = {}) => {
   const restNonce = await getRestNonce(refreshNonce);
   const headers = { "Content-Type": "application/json" };
@@ -134,7 +152,7 @@ const sendJson = async (url, body, { signal, refreshNonce = false } = {}) => {
     // Guest fallback the API also accepts when /nonce has no rest_nonce.
     headers["X-Booking-Nonce"] = await initializeBookingNonce();
   }
-  const response = await fetch(url, {
+  const response = await fetch(toSameOrigin(url), {
     method: "POST",
     credentials: "same-origin",
     headers,
