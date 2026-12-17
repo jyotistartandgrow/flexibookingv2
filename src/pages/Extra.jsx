@@ -134,6 +134,20 @@ export default function Extra(props) {
   // Gift cards keep the +/- buttons and are never marked active.
   const isExtraActive = (product) =>
     !gift && Number(quantities[extraKey(product)]) > 0;
+  // Shows the card's selection. Clicking it selects or clears the card
+  // through the card's own click; the card is the control screen readers use
+  // (aria-pressed), so the checkbox is hidden from them. Gifts use quantities.
+  const renderExtraCheckbox = (product) =>
+    gift ? null : (
+      <input
+        type="checkbox"
+        className="fx-extra-checkbox"
+        checked={isExtraActive(product)}
+        readOnly
+        tabIndex={-1}
+        aria-hidden="true"
+      />
+    );
   const onExtraBoxClick = (product) => {
     if (gift) return;
     const key = extraKey(product);
@@ -442,7 +456,7 @@ export default function Extra(props) {
               <p className="fx-extrapicpriceboxright">
                 {decodeHtml(product.price)}
               </p>
-             <input type="checkbox" name="option" value="1"></input>
+             {renderExtraCheckbox(product)}
               {gift && (
                 <div className="fx-quantitybox">
                   <button
@@ -1078,7 +1092,7 @@ export default function Extra(props) {
                                 <p className="fx-extrapicpriceboxright">
                                   {decodeHtml(product.price)}
                                 </p>
-                              <input type="checkbox" name="option" value="1"></input>
+                              {renderExtraCheckbox(product)}
                                 {gift && (
                                   <div className="fx-quantitybox">
                                     <button
@@ -1184,7 +1198,7 @@ export default function Extra(props) {
                             </div>
 
                             <div className="fx-common">
-                             <input type="checkbox" name="option" value="1"></input>
+                             {renderExtraCheckbox(product)}
                               {gift && (
                                 <div className="fx-quantitybox">
                                   <button
