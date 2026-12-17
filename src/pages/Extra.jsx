@@ -6,7 +6,6 @@ import "primeicons/primeicons.css";
 import { Carousel } from "primereact/carousel";
 import axiosInstance, { cachedGet, isCached } from "../Utils/Interceptor";
 import moment from "moment";
-import AddBoxIcon from "../assets/box-plus-icon.svg";
 import {
   decodeHtml,
   formatExtrasTimeSlot,
@@ -59,6 +58,11 @@ function ExtraProductTitle({ product }) {
 
   return (
     <>
+    {typeLabel && (
+        <span className="fx-extra-type-badge" title={typeLabel}>
+           Standalone add-on service
+        </span>
+      )}
       <h4 className="fx-extra-product-title">
         <span
           title={[product.extra_name, product.owner_label]
@@ -67,11 +71,7 @@ function ExtraProductTitle({ product }) {
         >
           {product.extra_name} {product.owner_label}
         </span>
-        {typeLabel && (
-        <span className="fx-extra-type-badge" title={typeLabel}>
-           <img src={AddBoxIcon} alt="Add Box" width="20" height="20" />
-        </span>
-      )}
+        
       </h4>
     </>
   );
@@ -434,9 +434,7 @@ export default function Extra(props) {
             className={`fx-extracontentbox${isExtraActive(product) ? " fx-active-extracontentbox" : ""}`}
           >
             <ExtraProductTitle product={product} />
-            {isExtraActive(product) && (
-              <i className="pi pi-check-circle" aria-hidden="true"></i>
-            )}
+           
             {/* Always render the description slot so cards keep the same layout. */}
             <p>{decodeHtml(product.extra_desc?.trim() || "")}</p>
 
@@ -444,7 +442,7 @@ export default function Extra(props) {
               <p className="fx-extrapicpriceboxright">
                 {decodeHtml(product.price)}
               </p>
-              <i className="pi pi-chevron-right" aria-hidden="true"></i>
+             <input type="checkbox" name="option" value="1"></input>
               {gift && (
                 <div className="fx-quantitybox">
                   <button
@@ -1070,12 +1068,7 @@ export default function Extra(props) {
                               className={`fx-extracontentbox${isExtraActive(product) ? " fx-active-extracontentbox" : ""}`}
                             >
                               <ExtraProductTitle product={product} />
-                              {isExtraActive(product) && (
-                                <i
-                                  className="pi pi-check-circle"
-                                  aria-hidden="true"
-                                ></i>
-                              )}
+                              
                               {/* Always render the description slot so cards keep the same layout. */}
                               <p>
                                 {decodeHtml(product.extra_desc?.trim() || "")}
@@ -1085,10 +1078,7 @@ export default function Extra(props) {
                                 <p className="fx-extrapicpriceboxright">
                                   {decodeHtml(product.price)}
                                 </p>
-                                <i
-                                  className="pi pi-chevron-right"
-                                  aria-hidden="true"
-                                ></i>
+                              <input type="checkbox" name="option" value="1"></input>
                                 {gift && (
                                   <div className="fx-quantitybox">
                                     <button
@@ -1181,12 +1171,7 @@ export default function Extra(props) {
                             <div className="fx-extra-main-contentbox">
                               <div className="fx-extra-contentbox">
                                 <ExtraProductTitle product={product} />
-                                {isExtraActive(product) && (
-                                  <i
-                                    className="pi pi-check-circle"
-                                    aria-hidden="true"
-                                  ></i>
-                                )}
+                               
                                 {/* Always render the description slot so cards keep the same layout. */}
                                 <p>
                                   {decodeHtml(product.extra_desc?.trim() || "")}
@@ -1199,10 +1184,7 @@ export default function Extra(props) {
                             </div>
 
                             <div className="fx-common">
-                              <i
-                                className="pi pi-chevron-right"
-                                aria-hidden="true"
-                              ></i>
+                             <input type="checkbox" name="option" value="1"></input>
                               {gift && (
                                 <div className="fx-quantitybox">
                                   <button
