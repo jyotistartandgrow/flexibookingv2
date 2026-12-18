@@ -11,7 +11,11 @@ import axiosInstance from "../Utils/Interceptor";
 import { formatSelectedComponentSlots } from "../Utils/Functions";
 import ServiceCard from "../components/ServiceCard";
 import RedeemSelectedServices from "../components/RedeemSelectedServices";
-import { choiceKey, getSelectedChoice } from "../Utils/redeemUpsells";
+import {
+  callVoucherApi,
+  choiceKey,
+  getSelectedChoice,
+} from "../Utils/redeemUpsells";
 import "../styles/redeem-upsell-services.scss";
 import { __, sprintf } from "../i18n";
 
@@ -28,6 +32,9 @@ export default function RedeemUpsellServices() {
   const date = useSelector((state) => state.step1.date);
   const slot = useSelector((state) => state.step3.slot);
   const bundleSlots = useSelector((state) => state.step3.redeemBundleSlots);
+  const redeemParticipants = useSelector(
+    (state) => state.step3.redeemParticipants,
+  );
 
   const [recommendations, setRecommendations] = useState([]);
   const [maxProducts, setMaxProducts] = useState(0);
@@ -41,34 +48,51 @@ export default function RedeemUpsellServices() {
   const isActive = step === "upsellstep";
   const bookingDate = date ? moment(date).format("YYYY-MM-DD") : "";
   const bundleSlotsKey = JSON.stringify(bundleSlots || []);
+  // Chosen extra times and participants from the date step, as V1 sends them.
+  const slotSelectionKey = JSON.stringify(redeemParticipants?.slot_selection || null);
 
   useEffect(() => {
     if (!isActive || !voucher || !bookingDate || !slot) return;
     const controller = new AbortController();
     const componentSlots = JSON.parse(bundleSlotsKey);
+    const slotSelection = JSON.parse(slotSelectionKey);
+    const context = {
+      voucher,
+      date: bookingDate,
+      slot,
+      ...(slotSelection
+        ? {
+            slot_selection: slotSelection,
+            capacity_extra_times: slotSelection.capacity_extra_times || {},
+            capacity_component_guests:
+              slotSelection.capacity_component_guests || {},
+          }
+        : {}),
+      ...(componentSlots.length > 0
+        ? {
+            selected_component_slots:
+              formatSelectedComponentSlots(componentSlots),
+          }
+        : {}),
+    };
 
     setLoading(true);
     setError("");
     setQuantities({});
     setSlots({});
     setPopupVisible(false);
-    axiosInstance
-      .post(
-        "/redemption-upsells",
-        {
-          voucher,
-          date: bookingDate,
-          slot,
-          ...(componentSlots.length > 0
-            ? {
-                selected_component_slots:
-                  formatSelectedComponentSlots(componentSlots),
-              }
-            : {}),
-        },
-        { signal: controller.signal },
-      )
-      .then(({ data }) => {
+    // Like V1: hold the gift schedule first. The hold keeps the chosen extra times, which the
+    // upsell and quote preflights read; without it they fall back to the slot start and fail.
+    callVoucherApi("/hold", "reserve_voucher_redemption", context)
+      .then(() => {
+        if (controller.signal.aborted) return null;
+        return axiosInstance.post("/redemption-upsells", context, {
+          signal: controller.signal,
+        });
+      })
+      .then((response) => {
+        if (!response) return;
+        const { data } = response;
         if (data?.status != 200) throw new Error(data?.message);
         const items = Array.isArray(data?.data?.recommendations)
           ? [...data.data.recommendations].sort(
@@ -89,7 +113,7 @@ export default function RedeemUpsellServices() {
       });
 
     return () => controller.abort();
-  }, [isActive, voucher, bookingDate, slot, bundleSlotsKey, retry]);
+  }, [isActive, voucher, bookingDate, slot, bundleSlotsKey, slotSelectionKey, retry]);
 
   if (!isActive) return null;
 
