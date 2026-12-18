@@ -1038,33 +1038,44 @@
 }
 
 .fx-stepper-tabstyle.fx-redeem-upsell-step .step.upsellstep {
-  width: 31%;
+  width: 34%;
+}
+
+.fx-stepper-tabstyle.fx-redeem-upsell-step .step.paymentstep.active {
+   width: 24%;
+}
+
+.fx-stepper-tabstyle.fx-redeem-upsell-step .step.datestep.active{
+   width: 33%;
 }
 
 .fx-stepper-tabstyle.fx-redeem-upsell-step .upsellstep.complete {
   margin-left: -30px;
 }
 .fx-stepper-tabstyle.fx-redeem-upsell-step .codestep.complete {
-  width: 18%;
-}
-.fx-stepper-tabstyle.fx-redeem-upsell-step .datestep.complete {
   width: 22%;
 }
-.fx-stepper-tabstyle.fx-redeem-upsell-step .upsellstep.active {
-  width: 33%;
+.fx-stepper-tabstyle.fx-redeem-upsell-step .datestep.complete {
+  width:33%;
 }
-.fx-stepper-tabstyle.fx-redeem-upsell-step .checkoutstep.active {
+.fx-stepper-tabstyle.fx-redeem-upsell-step .upsellstep.active {
+  width: 46%;
+}
+.fx-stepper-tabstyle.fx-redeem-upsell-step .step.checkoutstep.active {
   width: 22%;
 }
 
 .fx-stepper-tabstyle.fx-redeem-upsell-step .upsellstep.complete {
-  width: 32%;
+  width: 42%;
 }
 .fx-stepper-tabstyle.fx-redeem-upsell-step .checkoutstep.complete {
   width: 20%;
 }
 .fx-stepper-tabstyle.fx-redeem-upsell-step .paymentstep.step {
   width: 20%;
+}
+.fx-stepper-tabstyle.fx-redeem-upsell-step .step.checkoutstep{
+    width: 36%;
 }
 
 // Phone-only redemption: two full-width pills (Enter your code, Voucher details).
@@ -1148,6 +1159,9 @@
 // }
 
 // }
+
+
+
 
 
 
@@ -1240,3 +1254,5 @@
     width: 41%;
 }
 }
+
+

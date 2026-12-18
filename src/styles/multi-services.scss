@@ -93,7 +93,7 @@
     grid-template-columns: 350px minmax(0, 1fr) auto;
     align-items: center;
     gap: 32px;
-    padding: 28px 18px;
+    padding: 10px 10px;
     border: 1px solid var(--border-color);
     border-radius: var(--fx-border-medium-radius);
   }
@@ -104,6 +104,7 @@
     align-self: stretch;
     border: 1px solid var(--border-color);
     border-radius: var(--fx-border-medium-radius);
+    height: 140px;
   }
 
   .fx-ms-image {
@@ -259,6 +260,7 @@
 
     .fx-ms-info {
       grid-column: 1;
+      height: auto;
     }
 
     .fx-ms-remove {
