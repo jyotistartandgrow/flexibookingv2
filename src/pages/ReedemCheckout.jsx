@@ -181,6 +181,17 @@ export default function ReedemCheckout(props) {
               delete apiSelection.display;
               return apiSelection;
             }),
+            // Same schedule details as the preflight: chosen extra times and participants.
+            ...(redeemParticipants
+              ? {
+                  slot_selection: redeemParticipants.slot_selection,
+                  capacity_extra_times:
+                    redeemParticipants.slot_selection?.capacity_extra_times ||
+                    {},
+                  capacity_component_guests:
+                    redeemParticipants.capacity_component_guests,
+                }
+              : {}),
             recipient,
             country: {
               country: billdata.recipient_country,

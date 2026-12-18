@@ -359,3 +359,26 @@
     }
   }
 }
+
+// Included extras with their own time (date step).
+.fx-redeem-extra-times {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--new-border-color);
+}
+.fx-redeem-extra-time__label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  color: var(--darkgrey);
+  font-size: 14px;
+  font-weight: 600;
+
+  small { color: var(--grey); font-size: 12px; font-weight: 400; }
+}
+.fx-redeem-extra-time .fx-time-btn small { display: block; margin-top: 4px; font-size: 11px; opacity: .75; }

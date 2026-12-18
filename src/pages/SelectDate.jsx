@@ -27,6 +27,7 @@ import axiosInstance from "../Utils/Interceptor";
 import { decodeEntities, sanitizeHtml } from "../Utils/Functions";
 import { useRedeemParticipants } from "../Utils/redeemParticipants";
 import RedeemParticipants from "../components/RedeemParticipants";
+import "../styles/redeem-upsell-services.scss";
 import RedeemByPhone from "../components/RedeemByPhone";
 import { isPhoneOnlyRedemption } from "../Utils/redeemByPhone";
 import { calendarLocaleOptions } from "../i18n/dates";
@@ -78,6 +79,12 @@ function RedeemItemCard({ product, description }) {
   );
 }
 
+// Extra time choices come as "14:00" or "14:00:00"; the preflight compares "HH:mm".
+function formatExtraTime(value) {
+  const time = moment(String(value || ""), ["HH:mm", "H:mm", "HH:mm:ss", "h:mm A"], true);
+  return time.isValid() ? time.format("HH:mm") : String(value || "");
+}
+
 function getSlotLabel(slot) {
   if (typeof slot === "string") return slot;
   if (!slot || typeof slot !== "object") return "";
@@ -108,7 +115,12 @@ export default function SelectDate(props) {
     (state) => state.step3.redeemBundleSchedule,
   );
   const [voucherdetail, setVoucherdetail] = useState({});
+  const savedParticipants = useSelector((state) => state.step3.redeemParticipants);
   const [selectedSlot, setSelectedSlot] = useState(savedSlot || null);
+  // Chosen start time per included extra, keyed like "service_extra:1:parent:3".
+  const [extraTimes, setExtraTimes] = useState(
+    () => savedParticipants?.slot_selection?.capacity_extra_times || {},
+  );
   const [selectedBundleSlots, setSelectedBundleSlots] = useState(
     () => savedBundleSlots || [],
   );
@@ -120,6 +132,14 @@ export default function SelectDate(props) {
     () => savedBundleSchedule || null,
   );
   const [bundleScheduleLoading, setBundleScheduleLoading] = useState(false);
+  // /voucher-detail slots carry no extra times; bm-vouchers/time-slots (as in V1) does.
+  // Services: once per date. Bundles: once every component has a slot.
+  const [scheduleExtras, setScheduleExtras] = useState({
+    key: "",
+    choices: [],
+    slots: [],
+    loading: false,
+  });
 
   const bundleProduct = voucherdetail?.products?.find(
     (product) =>
@@ -142,14 +162,57 @@ export default function SelectDate(props) {
   const extras = products.filter(
     (product) => product.id && !product.service_id,
   );
-  const scheduleIncomplete =
-    !date || (isBundleVoucher ? !bundleSelectionComplete : !selectedSlot);
   const primaryLabel = isBundleVoucher
     ? selectedBundleSlots[0]?.slot_label
     : selectedSlot;
   const primarySlot = isBundleVoucher
     ? selectedBundleSlots[0]
     : voucherdetail?.slots?.find((item) => getSlotLabel(item) === selectedSlot);
+  const scheduleExtrasKey = !detailMatchesDate
+    ? ""
+    : isBundleVoucher
+      ? bundleSelectionComplete
+        ? JSON.stringify([voucher, moment(date).format("YYYY-MM-DD"), selectedBundleSlots])
+        : ""
+      : selectedSlot
+        ? JSON.stringify([voucher, moment(date).format("YYYY-MM-DD"), []])
+        : "";
+  const scheduleExtrasReady =
+    Boolean(scheduleExtrasKey) && scheduleExtras.key === scheduleExtrasKey && !scheduleExtras.loading;
+  const scheduleExtrasPending = Boolean(scheduleExtrasKey) && !scheduleExtrasReady;
+  const scheduledSlot = !isBundleVoucher && scheduleExtrasReady
+    ? scheduleExtras.slots.find(
+        (item) =>
+          getSlotLabel(item) === selectedSlot ||
+          (primarySlot?.from && formatExtraTime(item?.from) === formatExtraTime(primarySlot.from)),
+      )
+    : null;
+  // Included extras with their own time (e.g. a massage) must get a time for the chosen slot.
+  const extraTimeChoices = (
+    !scheduleExtrasReady
+      ? []
+      : isBundleVoucher
+        ? scheduleExtras.choices
+        : scheduledSlot?.extra_time_choices || primarySlot?.extra_time_choices || []
+  ).filter(
+        (choice) => choice?.key && Array.isArray(choice.slots) && choice.slots.length > 0,
+      );
+  // A single possible time is picked automatically; otherwise the customer chooses.
+  const capacityExtraTimes = Object.fromEntries(
+    extraTimeChoices
+      .map((choice) => [
+        choice.key,
+        extraTimes[choice.key] ||
+          (choice.slots.length === 1 ? formatExtraTime(choice.slots[0].from) : ""),
+      ])
+      .filter(([, from]) => from),
+  );
+  const extraTimesComplete = extraTimeChoices.every((choice) => capacityExtraTimes[choice.key]);
+  const scheduleIncomplete =
+    !date ||
+    (isBundleVoucher ? !bundleSelectionComplete : !selectedSlot) ||
+    scheduleExtrasPending ||
+    !extraTimesComplete;
   const [fromLabel, toLabel] = String(primaryLabel || "").split(/\s*[-–—]\s*/);
   const formatTime = (value) => {
     const time = moment(value, ["HH:mm", "H:mm", "HH:mm:ss", "h:mm A"], true);
@@ -161,6 +224,7 @@ export default function SelectDate(props) {
     to: formatTime(primarySlot?.to || toLabel),
     label: primaryLabel,
     preflight_valid: true,
+    ...(extraTimeChoices.length > 0 ? { capacity_extra_times: capacityExtraTimes } : {}),
   };
   const participants = useRedeemParticipants(
     !scheduleIncomplete &&
@@ -180,10 +244,85 @@ export default function SelectDate(props) {
   const isContinueDisabled =
     scheduleIncomplete || !participants.valid || participants.checking;
 
+  const extraTimesBlock =
+    extraTimeChoices.length > 0 ? (
+      <div className="fx-redeem-extra-times">
+                      {extraTimeChoices.map((choice) => (
+                        <div className="fx-redeem-extra-time" key={choice.key}>
+                          <p className="fx-redeem-extra-time__label">
+                            {sprintf(__("Choose a time for %s"), choice.name)}
+                            {Number(choice.quantity) > 0 && (
+                              <small>{sprintf(__("Quantity: %s"), choice.quantity)}</small>
+                            )}
+                          </p>
+                          <div className="fx-time-selector-grid">
+                            {choice.slots.map((extraSlot) => {
+                              const from = formatExtraTime(extraSlot.from);
+                              const selected = capacityExtraTimes[choice.key] === from;
+                              return (
+                                <button
+                                  type="button"
+                                  key={`${choice.key}-${from}`}
+                                  className={selected ? "fx-time-btn fx-selected" : "fx-time-btn"}
+                                  aria-pressed={selected}
+                                  onClick={() =>
+                                    setExtraTimes((previous) => ({ ...previous, [choice.key]: from }))
+                                  }
+                                >
+                                  {[formatExtraTime(extraSlot.from), formatExtraTime(extraSlot.to)]
+                                    .filter(Boolean)
+                                    .join(" – ")}
+                                  {extraSlot.capacity_left != null && (
+                                    <small>{sprintf(__("%s left"), extraSlot.capacity_left)}</small>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+    ) : null;
+
   const slotset = (slot) => {
     setSelectedSlot(slot);
+    setExtraTimes({});
     dispatch(setSlot(slot));
   };
+
+  useEffect(() => {
+    if (!scheduleExtrasKey) return;
+    const [code, requestedDate, components] = JSON.parse(scheduleExtrasKey);
+    const controller = new AbortController();
+    setScheduleExtras({ key: scheduleExtrasKey, choices: [], slots: [], loading: true });
+    const url = axiosInstance.defaults.baseURL.replace(/\/booking\/v1\/?$/, "/bm-vouchers/v1/time-slots");
+    axiosInstance
+      .post(
+        url,
+        {
+          action: "fetch_available_timeslots",
+          post: { voucher: code, date: requestedDate, selected_component_slots: components },
+        },
+        { signal: controller.signal, bookingNonceBody: true },
+      )
+      .then(({ data }) => {
+        const choices = data?.data?.extra_time_choices;
+        const slots = data?.data?.slots;
+        setScheduleExtras({
+          key: scheduleExtrasKey,
+          choices: Array.isArray(choices) ? choices : [],
+          slots: Array.isArray(slots) ? slots : [],
+          loading: false,
+        });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Unable to load extra times.", error);
+        // Let the preflight report the real problem instead of blocking Continue.
+        setScheduleExtras({ key: scheduleExtrasKey, choices: [], slots: [], loading: false });
+      });
+    return () => controller.abort();
+  }, [scheduleExtrasKey]);
 
   useEffect(() => {
     if (step == "datestep") {
@@ -366,6 +505,7 @@ export default function SelectDate(props) {
       ...selectedBundleSlots.slice(0, componentIndex),
       selectedComponentSlot,
     ];
+    setExtraTimes({});
 
     setBundleScheduleLoading(true);
     dispatch(setLoading(true));
@@ -506,6 +646,7 @@ export default function SelectDate(props) {
                         }
                         onChange={(e) => {
                           setSelectedSlot(null);
+                          setExtraTimes({});
                           setSelectedBundleSlots([]);
                           setExpandedBundleIndex(0);
                           setBundleSchedule(null);
@@ -570,6 +711,8 @@ export default function SelectDate(props) {
                       })}
                     </div>
                   )}
+
+                  {!isBundleVoucher && detailMatchesDate && selectedSlot && extraTimesBlock}
 
                   {isBundleVoucher && (
                     <div className="fx-slot-bundle-modal-box fx-redeem-bundle-slots">
@@ -790,6 +933,7 @@ export default function SelectDate(props) {
                             );
                           })}
                         </div>
+                        {bundleSelectionComplete && extraTimesBlock}
                         <p
                           className={`fx-bundle-selection-message${bundleSelectionComplete ? " fx-complete" : ""}`}
                         >
