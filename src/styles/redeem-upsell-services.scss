@@ -382,3 +382,27 @@
   small { color: var(--grey); font-size: 12px; font-weight: 400; }
 }
 .fx-redeem-extra-time .fx-time-btn small { display: block; margin-top: 4px; font-size: 11px; opacity: .75; }
+
+// Shown when the chosen date had no valid times and the next available date was selected.
+.fx-redeem-date-moved {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff8e6;
+  border: 1px solid #f3d58a;
+  color: #6b4e00;
+  font-size: 13px;
+  line-height: 1.4;
+
+  svg { flex-shrink: 0; margin-top: 2px; }
+}
+
+// Same notice inside the calendar popup footer.
+.p-datepicker .fx-redeem-date-moved--calendar {
+  margin: 8px 0 0;
+  max-width: 300px;
+  font-size: 12px;
+}

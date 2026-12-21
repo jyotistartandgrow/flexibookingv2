@@ -478,7 +478,7 @@ export default function Extra(props) {
                   <button
                     type="button"
                     className="increment"
-                    disabled={isPoolFull(product)}
+                    disabled={isAddDisabled(product)}
                     onClick={() =>
                       slotbook(extraKey(product), "add", product.cap_left)
                     }
@@ -539,11 +539,46 @@ export default function Extra(props) {
     );
 
   // id: the extra's extraKey (type + id).
+  // Gift purchases: the quantities the gift checkout accepts for an extra
+  // (/extras gift_quantity_options, e.g. [1] for a shared extra with a
+  // concurrent capacity of 1). null when the API doesn't send them.
+  const giftQuantities = (product) =>
+    gift && Array.isArray(product?.gift_quantity_options)
+      ? product.gift_quantity_options
+          .map(Number)
+          .filter((value) => value > 0)
+          .sort((a, b) => a - b)
+      : null;
+  const nextGiftQuantity = (product, current) =>
+    giftQuantities(product)?.find((value) => value > current);
+  const isAddDisabled = (product) =>
+    isPoolFull(product) ||
+    (giftQuantities(product) !== null &&
+      nextGiftQuantity(product, Number(quantities[extraKey(product)]) || 0) ===
+        undefined);
+
   const slotbook = (id, type, capacity_left) => {
     const currentCount = quantities[id] || 0;
+    const product = products.find((item) => extraKey(item) === id);
+    const allowed = giftQuantities(product);
     if (type === "add") {
-      const product = products.find((item) => extraKey(item) === id);
       if (isPoolFull(product)) return;
+      if (allowed) {
+        const next = nextGiftQuantity(product, currentCount);
+        if (next === undefined) {
+          Swal.fire({
+            toast: true,
+            position: "top-end",
+            showConfirmButton: false,
+            timer: 3000,
+            icon: "warning",
+            title: __("Maximum capacity reached"),
+          });
+          return;
+        }
+        setQuantities((prev) => ({ ...prev, [id]: next }));
+        return;
+      }
       if (!gift && currentCount >= capacity_left) {
         Swal.fire({
           toast: true,
@@ -557,7 +592,10 @@ export default function Extra(props) {
       }
       setQuantities((prev) => ({ ...prev, [id]: currentCount + 1 }));
     } else if (type === "minus") {
-      const newCount = currentCount - 1;
+      // Gifts step down through the allowed quantities, then to 0.
+      const newCount = allowed
+        ? ([...allowed].reverse().find((value) => value < currentCount) ?? 0)
+        : currentCount - 1;
       if (newCount > 0) {
         setQuantities((prev) => ({ ...prev, [id]: newCount }));
       } else if (newCount === 0) {
@@ -1118,7 +1156,7 @@ export default function Extra(props) {
                                     <button
                                       type="button"
                                       className="increment"
-                                      disabled={isPoolFull(product)}
+                                      disabled={isAddDisabled(product)}
                                       onClick={() =>
                                         slotbook(
                                           extraKey(product),
@@ -1224,7 +1262,7 @@ export default function Extra(props) {
                                   <button
                                     type="button"
                                     className="increment"
-                                    disabled={isPoolFull(product)}
+                                    disabled={isAddDisabled(product)}
                                     onClick={() =>
                                       slotbook(
                                         extraKey(product),

@@ -13,9 +13,12 @@ import {
 } from "../Utils/extraTimes";
 import { __, _n, sprintf } from "../i18n";
 
-// Quantities the visitor can choose for an extra. Add-on services: the ones
-// their appointments allow, once loaded.
-const quantityOptions = (row, availability) => {
+// Quantities the visitor can choose for an extra: what /extras offers for
+// it (add-on services: what their appointments allow, once loaded), within
+// the extra's structural limit when sent (gift_quantity_options, e.g. [1] for
+// a shared extra with a concurrent capacity of 1), and, once a time is
+// chosen, what that slot can still take.
+const quantityOptions = (row, availability, time) => {
   const fromServer =
     extraType(row.product) === "service_extra" &&
     Array.isArray(availability?.data?.allowed_quantities)
@@ -32,9 +35,17 @@ const quantityOptions = (row, availability) => {
           { length: Math.max(0, Number(row.product.cap_left) || 0) },
           (_, index) => index + 1,
         );
+  const structural = Array.isArray(row.product.gift_quantity_options)
+    ? row.product.gift_quantity_options.map(Number)
+    : null;
+  const slot = time
+    ? availability?.data?.slots?.find((item) => item.from === time)
+    : null;
   const values = source
     .map(Number)
     .filter((value) => value > 0)
+    .filter((value) => !structural || structural.includes(value))
+    .filter((value) => !slot || slotFits(slot, value))
     .sort((a, b) => a - b);
   // Keep the current quantity selectable even if the list moved on.
   return values.includes(row.quantity)
@@ -60,7 +71,7 @@ function SelectedExtraRow({
   onRetry,
 }) {
   const { product, quantity } = row;
-  const allowed = quantityOptions(row, availability);
+  const allowed = quantityOptions(row, availability, time);
   const lower = [...allowed].reverse().find((value) => value < quantity);
   const higher = poolFull
     ? undefined
