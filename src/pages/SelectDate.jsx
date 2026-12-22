@@ -5,7 +5,7 @@ import { addLocale } from "primereact/api";
 import "primereact/resources/themes/saga-blue/theme.css";
 import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
-import { ArrowLeft, CalendarDays, Clock, ImageOff } from "lucide-react";
+import { ArrowLeft, CalendarDays, Clock, ImageOff, Info } from "lucide-react";
 import moment from "moment";
 import Swal from "sweetalert2";
 import {
@@ -132,6 +132,8 @@ export default function SelectDate(props) {
     () => savedBundleSchedule || null,
   );
   const [bundleScheduleLoading, setBundleScheduleLoading] = useState(false);
+  // Date the customer picked when the server moved to the next available date instead.
+  const [movedFromDate, setMovedFromDate] = useState(null);
   // /voucher-detail slots carry no extra times; bm-vouchers/time-slots (as in V1) does.
   // Services: once per date. Bundles: once every component has a slot.
   const [scheduleExtras, setScheduleExtras] = useState({
@@ -284,6 +286,19 @@ export default function SelectDate(props) {
                     </div>
     ) : null;
 
+  const dateMovedNotice =
+    detailMatchesDate &&
+    movedFromDate &&
+    movedFromDate !== moment(date).format("YYYY-MM-DD")
+      ? sprintf(
+          __(
+            "No times are available on %1$s for everything included in this voucher, so we're showing the next available date: %2$s.",
+          ),
+          moment(movedFromDate).format("dddd, MMM DD"),
+          moment(date).format("dddd, MMM DD"),
+        )
+      : "";
+
   const slotset = (slot) => {
     setSelectedSlot(slot);
     setExtraTimes({});
@@ -375,6 +390,7 @@ export default function SelectDate(props) {
       dispatch(setVoucherDetail(data.data));
       // Only follow the server when it moved the date (e.g. to the next available day).
       if (data.data.date && moment(data.data.date).format("YYYY-MM-DD") !== requestedDate) {
+        setMovedFromDate(requestedDate);
         dispatch(setDate(data.data.date));
       }
     }
@@ -647,6 +663,7 @@ export default function SelectDate(props) {
                         onChange={(e) => {
                           setSelectedSlot(null);
                           setExtraTimes({});
+                          setMovedFromDate(null);
                           setSelectedBundleSlots([]);
                           setExpandedBundleIndex(0);
                           setBundleSchedule(null);
@@ -667,12 +684,27 @@ export default function SelectDate(props) {
                         }}
                         locale="en-monday"
                         dateFormat="dd/mm/yy"
+                        footerTemplate={() =>
+                          dateMovedNotice ? (
+                            <div className="fx-redeem-date-moved fx-redeem-date-moved--calendar">
+                              <Info size={14} aria-hidden="true" />
+                              <span>{dateMovedNotice}</span>
+                            </div>
+                          ) : null
+                        }
                       />
                       <span className="fx-icon" aria-hidden="true">
                         <CalendarDays size={18} />
                       </span>
                     </div>
                   </div>
+
+                  {dateMovedNotice && (
+                    <div className="fx-redeem-date-moved" role="status">
+                      <Info size={16} aria-hidden="true" />
+                      <span>{dateMovedNotice}</span>
+                    </div>
+                  )}
 
                   {!isBundleVoucher && detailMatchesDate && voucherdetail?.slots?.length > 0 && (
                     <p className="fx-availability-note">

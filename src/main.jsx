@@ -41,6 +41,7 @@ const SHORTCODES = [
   ["react_sgbm_widget", "/widget"],
   ["react_sgbm_single_service_open_calendar", "/ssopencalendar"],
   ["react_sgbm_single_service", "/singleservice"],
+  ["react_sgbm_gift_card", "/giftcard"],
 ];
 
 const FLOW_STORAGE_KEY = "fx-active-flow";
