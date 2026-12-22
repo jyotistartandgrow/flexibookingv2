@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Pencil } from "lucide-react";
 import { sprintf, __ } from "../i18n";
 import { formatMoney, getDeliveryOptions, isEmail } from "../Utils/giftCard";
 import { GiftCardPreview, GiftCardSummary } from "./GiftCardParts";
@@ -62,10 +63,11 @@ export default function GiftCardCheckout({
   const editButton = (onClick, label) => (
     <button
       type="button"
-      className="fx-gc-change"
+      className="fx-gc-edit"
       aria-label={label}
       onClick={onClick}
     >
+      <Pencil size={14} aria-hidden="true" />
       {__("Edit")}
     </button>
   );
@@ -211,17 +213,20 @@ export default function GiftCardCheckout({
         </div>
       </div>
 
-      <div className="fx-gc-footer">
-        <button type="button" className="fx-gc-back" onClick={onBack}>
-          {__("Back")}
-        </button>
-        <button
-          type="button"
-          className="fx-gc-continue"
+      {/* Same buttons as the other pages (Extra.jsx, .fx-bottom-bar). */}
+      <div className="fx-bottom-bar">
+        <input
+          type="submit"
+          className="btn-secondary fx-skip"
+          value={__("Back")}
+          onClick={onBack}
+        />
+        <input
+          type="submit"
+          className="btn-primary fx-continue"
+          value={__("Go to payment")}
           onClick={handleContinue}
-        >
-          {__("Go to payment")}
-        </button>
+        />
       </div>
     </div>
   );

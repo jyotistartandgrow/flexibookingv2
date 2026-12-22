@@ -246,17 +246,20 @@ export default function GiftCardPersonalise({
         </aside>
       </div>
 
-      <div className="fx-gc-footer">
-        <button type="button" className="fx-gc-back" onClick={onBack}>
-          {__("Back")}
-        </button>
-        <button
-          type="button"
-          className="fx-gc-continue"
+      {/* Same buttons as the other pages (Extra.jsx, .fx-bottom-bar). */}
+      <div className="fx-bottom-bar">
+        <input
+          type="submit"
+          className="btn-secondary fx-skip"
+          value={__("Back")}
+          onClick={onBack}
+        />
+        <input
+          type="submit"
+          className="btn-primary fx-continue"
+          value={__("Continue")}
           onClick={handleContinue}
-        >
-          {__("Continue")}
-        </button>
+        />
       </div>
     </div>
   );
