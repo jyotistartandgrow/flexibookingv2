@@ -41,6 +41,11 @@ import {
 } from "../Utils/flexicart";
 import GiftCardPreviewButton from "./Giftcardpreviewbutton";
 import {
+  buildGiftCheckout,
+  isGiftCardPurchase,
+  recipientPhone,
+} from "../Utils/giftCheckout";
+import {
   toPlainText,
   toSafeUrl,
   validateEmail,
@@ -366,6 +371,47 @@ export default function Checkout(props) {
     bookingkey,
     billdata,
     phoneValid,
+    props.redeemBooking,
+    props.flowId,
+  ]);
+
+  // FlexiCart gift draft: the recipient phone lives on this page (with its
+  // country and validity), so it is added here; FlexiCartTracker sends the
+  // rest of the gift groups. A half-typed number is not sent; a cleared one
+  // is sent as "" and clears the saved value.
+  const recipientPhoneEnabled = recipientField("phone").enabled;
+  useEffect(() => {
+    if (
+      step !== "checkoutstep" ||
+      !bookingkey ||
+      props.redeemBooking ||
+      !isGiftCardPurchase(gift, opendatepurchase) ||
+      !recipientPhoneEnabled ||
+      !selectedCountry
+    )
+      return;
+    const contact = recipientPhone(
+      receiverInfo.phoneNumber,
+      selectedCountry.dialCode,
+    );
+    if (contact && !rphoneValid) return;
+    queueCapture(
+      {
+        booking_key: bookingkey,
+        react_flow: props.flowId,
+        gift_details: { recipient_contact: contact },
+      },
+      { delay: 1000 },
+    );
+  }, [
+    step,
+    bookingkey,
+    gift,
+    opendatepurchase,
+    receiverInfo.phoneNumber,
+    selectedCountry,
+    rphoneValid,
+    recipientPhoneEnabled,
     props.redeemBooking,
     props.flowId,
   ]);
@@ -715,68 +761,24 @@ export default function Checkout(props) {
     }
 
     dispatch(setLoading(true));
-    const gift_info = {
-      recipient_first_name: opendatepurchase
-        ? (billdata.sgbm_field_1 ?? "")
-        : gift
-          ? (receiverInfo.firstName ?? "")
-          : "",
-      recipient_last_name:
-        gift && !opendatepurchase ? (receiverInfo.lastName ?? "") : "",
-      recipient_email: opendatepurchase
-        ? (billdata.sgbm_field_3 ?? "")
-        : gift
-          ? (receiverInfo.email ?? "")
-          : "",
-      recipient_contact:
-        gift && !opendatepurchase
-          ? (() => {
-              // An untouched phone input still holds the dial code: send
-              // nothing rather than "+39", which the server rejects.
-              const digits = String(receiverInfo.phoneNumber || "").replace(
-                /\D/g,
-                "",
-              );
-              return digits &&
-                digits !== String(selectedCountry?.dialCode || "")
-                ? formatInternationalPhone(digits)
-                : "";
-            })()
-          : "",
-      recipient_address:
-        gift && !opendatepurchase ? (receiverInfo.address ?? "") : "",
-      recipient_country:
-        gift && !opendatepurchase ? (receiverInfo.country ?? "") : "",
-      recipient_state:
-        gift && !opendatepurchase ? (receiverInfo.state ?? "") : "",
-      recipient_city:
-        gift && !opendatepurchase ? (receiverInfo.city ?? "") : "",
-      recipient_postcode:
-        gift && !opendatepurchase
-          ? (receiverInfo.postcode ?? receiverInfo.zip ?? "")
-          : "",
-    };
-
-    const giftCustomizationData =
-      gift && !opendatepurchase
-        ? {
-            occasion_id: giftCustomization.occasionId ?? "",
-            template_id: giftCustomization.template ?? "",
-            personal_message: giftCustomization.message ?? "",
-            font_key: giftCustomization.font ?? "",
-          }
-        : {};
-    const voucherDelivery =
-      giftCustomization.delivery === "me" ? "me" : "recipient";
-    const giftDeliveryData =
-      gift && !opendatepurchase
-        ? {
-            channel: "email",
-            target:
-              voucherDelivery === "me" ? "purchaser_email" : "recipient_email",
-            timing: "immediate",
-          }
-        : {};
+    const {
+      gift_details: gift_info,
+      gift_customization: giftCustomizationData,
+      gift_delivery: giftDeliveryData,
+      voucher_delivery: voucherDeliveryData,
+    } = buildGiftCheckout({
+      gift,
+      opendatepurchase,
+      receiverInfo,
+      giftCustomization,
+      billdata,
+      // An untouched phone input still holds the dial code: send nothing
+      // rather than "+39", which the server rejects.
+      recipientContact: recipientPhone(
+        receiverInfo.phoneNumber,
+        selectedCountry?.dialCode,
+      ),
+    });
 
     const billingDataForRequest = {
       ...billdata,
@@ -815,7 +817,7 @@ export default function Checkout(props) {
       gift_details: gift_info,
       gift_customization: giftCustomizationData,
       gift_delivery: giftDeliveryData,
-      voucher_delivery: gift && !opendatepurchase ? voucherDelivery : "",
+      voucher_delivery: voucherDeliveryData,
       is_gift: gift,
       is_open_date_purchase: Boolean(opendatepurchase),
       other_data: {

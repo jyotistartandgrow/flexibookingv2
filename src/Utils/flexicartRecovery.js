@@ -9,6 +9,8 @@ import {
   setOpenDatePurchase,
   setStep,
   setLoading,
+  setReceiverInfo,
+  setGiftCustomization,
 } from "../store/step1Slice";
 import {
   setCapacity,
@@ -27,6 +29,7 @@ import { __, getLanguageTag } from "../i18n";
 import axiosInstance from "./Interceptor";
 import { decodeHtml } from "./Functions";
 import { findExtraTime } from "./extraTimes";
+import { giftStateFromRecovery } from "./giftCheckout";
 
 const truthy = (value) =>
   value === true || value === 1 || value === "1" || value === "true";
@@ -253,11 +256,25 @@ export const loadPriceTemplate = async (recovery) => {
   }
 };
 
-/** Whether the restored flow still needs the gift card customization step. */
-export const needsGiftCustomization = (recovery) => {
-  const selection = recovery?.selection || {};
-  return isGiftSelection(selection) && !isOpenDateSelection(selection);
-};
+// Open-date purchases use the gift model internally (booking_mode "gift") but
+// never need a recipient or card (docs/open-date-recovery.md).
+const isOpenDateRecovery = (recovery) =>
+  truthy(recovery?.is_open_date_purchase) ||
+  isOpenDateSelection(recovery?.selection || {});
+
+/**
+ * Whether the restored flow goes through the gift card customization step.
+ * Restored gifts always do: the visitor checks the prefilled card, and the
+ * step loads the template details the card preview needs.
+ */
+export const needsGiftCustomization = (recovery) =>
+  isGiftSelection(recovery?.selection || {}) && !isOpenDateRecovery(recovery);
+
+/** The gift draft captured before the cart was abandoned, or null. */
+const restoredGift = (recovery) =>
+  needsGiftCustomization(recovery)
+    ? giftStateFromRecovery(recovery?.gift_checkout)
+    : null;
 
 /**
  * Replaces the flow's booking with the recovered one. The store must have
@@ -267,8 +284,8 @@ export const needsGiftCustomization = (recovery) => {
 export const applyRecoveryToStore = (store, recovery, priceTemplate = "") => {
   const { dispatch } = store;
   const selection = recovery?.selection || {};
-  const gift = isGiftSelection(selection);
-  const openDate = isOpenDateSelection(selection);
+  const openDate = isOpenDateRecovery(recovery);
+  const gift = isGiftSelection(selection) || openDate;
   const extraIds = toList(selection.extra_svc_ids);
   const extraQuantities = toList(selection.no_of_persons);
   const date =
@@ -292,9 +309,14 @@ export const applyRecoveryToStore = (store, recovery, priceTemplate = "") => {
   dispatch(setBookingkey(recovery.booking_key));
   dispatch(setCart(buildRecoveredCart(recovery, priceTemplate)));
   dispatch(setRecoveredCustomer(recovery.customer || null));
+  // Gift recipient, card and delivery, before capture resumes, so the empty
+  // initial form never overwrites the saved draft.
+  const giftDraft = restoredGift(recovery);
+  if (giftDraft) {
+    dispatch(setReceiverInfo(giftDraft.receiverInfo));
+    dispatch(setGiftCustomization(giftDraft.giftCustomization));
+  }
   dispatch(setLoading(false));
-  // Gift card design/recipient entered after addtocart is not stored, so a
-  // gift goes through the customization step again before checkout.
   dispatch(
     setStep(
       needsGiftCustomization(recovery)
@@ -396,7 +418,11 @@ export const recoveryNotices = (recovery) => {
     );
   }
   if (needsGiftCustomization(recovery)) {
-    notices.push(__("Please personalise your gift card again before paying."));
+    notices.push(
+      restoredGift(recovery)
+        ? __("Please check your gift card details before paying.")
+        : __("Please personalise your gift card again before paying."),
+    );
   }
   return notices;
 };

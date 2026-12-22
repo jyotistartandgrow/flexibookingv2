@@ -2,6 +2,7 @@ import { forwardRef } from "react";
 import { createPortal } from "react-dom";
 import { __ } from "../i18n";
 import logo from "../assets/logo.webp";
+import { giftFontFamily, loadGiftFontsCss } from "../Utils/giftFonts";
 import {
   CARD_HEIGHT_MM,
   CARD_WIDTH_MM,
@@ -111,8 +112,9 @@ const styles = {
  */
 const GiftCardSheet = forwardRef(function GiftCardSheet({ card }, ref) {
   if (!card) return null;
+  loadGiftFontsCss(card.font_css_url);
   const fontFamily = card.font_family
-    ? `'${card.font_family}', 'DM Sans', sans-serif`
+    ? giftFontFamily(card.font_family)
     : undefined;
 
   // Rendered into <body> so no page container can clip or restyle it.

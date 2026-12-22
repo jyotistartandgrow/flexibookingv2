@@ -224,10 +224,37 @@ const refusedKeys = new Set();
 export const currentPageUrl = () =>
   `${window.location.origin}${window.location.pathname}`;
 
+// Gift checkout drafts (docs/checkout-rest-api.md): flat objects of strings.
+// Unlike customer fields, "" is sent: it clears that saved gift field.
+const GIFT_GROUPS = ["gift_details", "gift_customization", "gift_delivery"];
+const byteLength = (text) => new TextEncoder().encode(text).length;
+
+const cleanGiftGroup = (group) => {
+  if (!group || typeof group !== "object" || Array.isArray(group)) return null;
+  const clean = {};
+  Object.entries(group).forEach(([key, value]) => {
+    if (value === null || value === undefined || typeof value === "object") {
+      return;
+    }
+    const text =
+      key === "personal_message" ? String(value) : String(value).trim();
+    // Over the server's limit: leave it out (the saved value stays) rather
+    // than have the whole update refused with 400.
+    if (byteLength(text) > (key === "personal_message" ? 10000 : 1024)) return;
+    clean[key] = text;
+  });
+  return Object.keys(clean).length > 0 ? clean : null;
+};
+
 const cleanPayload = (payload) => {
   const clean = {};
   Object.entries(payload).forEach(([key, value]) => {
     if (value === null || value === undefined) return;
+    if (GIFT_GROUPS.includes(key)) {
+      const group = cleanGiftGroup(value);
+      if (group) clean[key] = group;
+      return;
+    }
     const text = String(value).trim();
     // Empty customer fields are left out: the server keeps the saved value.
     if (text !== "")
@@ -268,7 +295,8 @@ const flushPending = () => {
  * Queues a capture for a booking. Calls within `delay` ms are merged into one
  * request (later values win), so typing in the checkout form sends one update
  * once the visitor pauses. Only booking_key is required; empty customer fields
- * are not sent. Does nothing while tracking is disabled.
+ * are not sent (gift group fields are: "" clears them). Does nothing while
+ * tracking is disabled.
  */
 export const queueCapture = (fields, { delay = 0 } = {}) => {
   const payload = cleanPayload(fields || {});
@@ -281,7 +309,15 @@ export const queueCapture = (fields, { delay = 0 } = {}) => {
       clearTimeout(pending.timer);
       flushPending();
     }
-    const merged = { ...(pending?.payload || {}), ...payload };
+    const previous = pending?.payload || {};
+    const merged = { ...previous, ...payload };
+    // Gift groups are merged field by field: the tracker and Checkout each
+    // send part of gift_details.
+    GIFT_GROUPS.forEach((group) => {
+      if (previous[group] && payload[group]) {
+        merged[group] = { ...previous[group], ...payload[group] };
+      }
+    });
     if (pending) clearTimeout(pending.timer);
     pending = { payload: merged, timer: setTimeout(flushPending, delay) };
   });

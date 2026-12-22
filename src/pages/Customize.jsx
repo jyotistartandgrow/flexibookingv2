@@ -26,6 +26,7 @@ import {
 import axiosInstance from "../Utils/Interceptor";
 import TemplateCarousel from "../components/TemplateCarousel";
 import { __, sprintf, translateDynamic } from "../i18n";
+import { loadGiftFontsCss } from "../Utils/giftFonts";
 
 const fallbackTemplates = [
   {
@@ -428,6 +429,8 @@ export default function Customize() {
           : [];
 
         if (!mounted) return;
+        // The fonts' "BM Gift Print …" families live in the plugin stylesheet.
+        loadGiftFontsCss(payload.font_css_url);
         setOccasions(occasionList);
         setFontOptions(apiFonts);
 
