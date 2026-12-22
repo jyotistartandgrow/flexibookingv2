@@ -219,8 +219,8 @@ svg.p-icon.p-datepicker-prev-icon {
 }
 
 .fx-bottom-bar input.btn-secondary.fx-skip:hover {
-    color: #fff;
-    background: var(--primary-color);
+  color: #fff;
+  background: var(--primary-color);
 }
 
 @media screen and (max-width: 768px) {
@@ -281,10 +281,10 @@ svg.p-icon.p-datepicker-prev-icon {
     justify-content: flex-start;
   }
 
-  .fx-gift-details-box.fx-rightpopup-middle.fx-rightpopup .continuebtn{
+  .fx-gift-details-box.fx-rightpopup-middle.fx-rightpopup .continuebtn {
     width: 93%;
   }
- .fx-rightpopup-middle.fx-rightpopup .fx-common.fx-gift-quantity-box {
+  .fx-rightpopup-middle.fx-rightpopup .fx-common.fx-gift-quantity-box {
     width: 100%;
     display: inline-block;
     margin-bottom: 10px;
@@ -296,12 +296,10 @@ svg.p-icon.p-datepicker-prev-icon {
   }
 }
 
-
-
 .fx-rightpopup-middle.fx-rightpopup .fx-common.fx-gift-quantity-box {
-    width: 100%;
-    display: inline-block;
-    margin-bottom: 10px;
+  width: 100%;
+  display: inline-block;
+  margin-bottom: 10px;
 }
 
 .fx-skeleton-row {
@@ -310,7 +308,7 @@ svg.p-icon.p-datepicker-prev-icon {
   position: absolute;
   width: 100%;
   z-index: 9;
-  top:0px;
+  top: 0px;
 }
 
 .fx-skeleton-row.show {
@@ -1019,9 +1017,9 @@ div.fx-booking input.btn-primary[type="submit"]:focus-visible {
 
 .fx-right-box-detsila {
   height: 443px;
-    overflow-y: auto;
-    overflow-x: hidden;
-    margin-bottom: 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin-bottom: 20px;
 }
 
 .fx-category-pills-bar .fx-tag-arrow {
@@ -1360,20 +1358,19 @@ div.fx-booking input.btn-primary[type="submit"]:focus-visible {
   color: #718096;
 }
 
-
-.fx-right-box-detsila.fx-right-box-date-calendar-details{
+.fx-right-box-detsila.fx-right-box-date-calendar-details {
   height: 488px;
-    margin-bottom: 8px;
+  margin-bottom: 8px;
 }
 
 @media (max-width: 768px) {
-.fx-right-box-detsila.fx-right-box-date-calendar-details{
-  height: 83%;
-}
-.fx-skeleton-row{
-  overflow: hidden;
-  height: 360px;
-}
+  .fx-right-box-detsila.fx-right-box-date-calendar-details {
+    height: 83%;
+  }
+  .fx-skeleton-row {
+    overflow: hidden;
+    height: 360px;
+  }
 }
 
 /* FlexiCart GDPR notice (checkout, above the billing form) */
@@ -1418,4 +1415,17 @@ div.fx-booking input.btn-primary[type="submit"]:focus-visible {
   padding: 48px 16px;
   color: var(--grey);
   text-align: center;
+}
+
+// Popup backdrop: dark grey behind the plugin dialogs (the PrimeReact theme
+// default is a light rgba(0, 0, 0, 0.4)). Scoped with :has() so dialogs of
+// other plugins on the page keep their own backdrop.
+.p-dialog-mask.p-component-overlay:has(
+    > .fx-main-modal-box,
+    > .fx-redeem-selected-services-dialog,
+    > .fx-gift-card-dialog
+  ) {
+  // The fade-in animation paints var(--maskbg), so set both.
+  --maskbg: rgba(52, 64, 84, 0.8);
+  background-color: rgba(52, 64, 84, 0.8);
 }
