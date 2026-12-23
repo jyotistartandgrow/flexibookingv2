@@ -19,7 +19,7 @@ const CheckinThankyou = lazy(() => import("./pages/CheckinThankyou"));
 const SgbmWidget = lazy(() => import("./pages/SgbmWidget"));
 const SgbmssOpenCalendar = lazy(() => import("./pages/SgbmssOpenCalendar"));
 const SgbmSingleService = lazy(() => import("./pages/SgbmSingleService"));
-const GiftCard = lazy(() => import("./pages/GiftCard"));
+const SgbmGiftCard = lazy(() => import("./pages/SgbmGiftCard"));
 
 export default function App({ initialRoute = "/", ...props }) {
   return (
@@ -50,7 +50,7 @@ export default function App({ initialRoute = "/", ...props }) {
               path="singleservice"
               element={<SgbmSingleService {...props} />}
             />
-            <Route path="giftcard" element={<GiftCard {...props} />} />
+            <Route path="giftcard" element={<SgbmGiftCard {...props} />} />
             <Route path="*" element={<h1>{__("Page Not Found")}</h1>} />
           </Route>
           <Route path="redeemgift" element={<RedeemGift {...props} />} />

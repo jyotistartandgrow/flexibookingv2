@@ -5,17 +5,14 @@ import {
   setAll,
   setGift,
   setRedeemStep,
-  setStripeKey,
-  setViewSettings,
-  setRegionalPreferences,
 } from "../store/step1Slice";
 import moment from "moment";
-import { decodeHtml, darkenHex } from "../Utils/Functions";
+import { decodeHtml } from "../Utils/Functions";
 import Commonbox from "../components/Commonbox";
 import logo from "../assets/logo.png";
 import { Toast } from "primereact/toast";
 import { Sidebar as Sidebarpanel } from "primereact/sidebar";
-import { cachedGet, SESSION_TTL } from "../Utils/Interceptor";
+import useBookingSettings from "../Utils/useBookingSettings";
 import useDeviceType from "../Utils/useDeviceType";
 import { __ } from "../i18n";
 
@@ -52,53 +49,7 @@ export default function Steps({ type = "date", ...props }) {
   const isRedeemBooking = props.redeemBooking === true;
   const showCustomize = gift && !openDatePurchase && !isRedeemBooking;
 
-  const getSettings = async () => {
-    try {
-      const response = await cachedGet("/settings", { ttl: SESSION_TTL });
-      const settings = response.data;
-
-      // Set CSS custom property
-      if (settings.data.primary_color) {
-        document.documentElement.style.setProperty(
-          "--primary-color",
-          settings.data.primary_color,
-        );
-
-        document.documentElement.style.setProperty(
-          "--darkblue-color",
-          darkenHex(settings.data.primary_color, 56),
-        );
-      }
-      if (settings.data.stripe_public_key) {
-        dispatch(setStripeKey(settings.data.stripe_public_key));
-      }
-      // Country / phone country / timezone / currency used across the forms.
-      dispatch(
-        setRegionalPreferences(settings.data.regional_preferences || null),
-      );
-      // Service / extra page view: when show_grid_list_button is false, the
-      // pages always use default_view_type and hide the view buttons.
-      const viewType = String(settings.data.default_view_type || "")
-        .trim()
-        .toLowerCase();
-      dispatch(
-        setViewSettings({
-          showGridListButton: ![false, 0, "0", "false"].includes(
-            settings.data.show_grid_list_button,
-          ),
-          defaultViewType: ["grid", "list", "slider"].includes(viewType)
-            ? viewType
-            : "grid",
-        }),
-      );
-    } catch (error) {
-      console.error("Error fetching settings:", error);
-    }
-  };
-
-  useEffect(() => {
-    getSettings();
-  }, []);
+  useBookingSettings();
 
   // Store updates belong in effects, not in render (dispatching during render
   // triggers React "cannot update while rendering" warnings and extra renders).

@@ -1,4 +1,4 @@
-// Gift card purchase page (src/pages/GiftCard.jsx).
+// Gift card shortcode (src/pages/SgbmGiftCard.jsx and its steps).
 // Buttons use "button.fx-gc-…" selectors so WordPress theme button styles
 // (background, padding, uppercase…) can't override them.
 
@@ -21,6 +21,57 @@
 
   .fx-gc-note {
     margin-top: 12px;
+  }
+}
+
+// Validity, details and the "unavailable" note in the popup (/gift-cards).
+.fx-booking .fx-gift-details-box {
+  .fx-gc-validity {
+    margin: 8px 0 0;
+    color: var(--grey);
+    font-size: var(--small-font-size);
+    font-weight: 600;
+  }
+
+  .fx-gc-details {
+    margin-top: 12px;
+    color: var(--grey);
+    font-size: var(--normal-descriptionsize);
+    line-height: 1.6;
+
+    p {
+      margin: 0 0 8px;
+    }
+  }
+
+  .fx-gc-unavailable {
+    margin: 20px 0 0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #fdf3e7;
+    color: #8a5a14;
+    font-size: var(--normal-descriptionsize);
+  }
+}
+
+// No cards, or the list could not be loaded (step 1).
+.fx-booking .fx-gc-flow .fx-gc-empty {
+  margin: 24px 0;
+  padding: 24px;
+  border: 1px dashed var(--lightgrey, #d9d9d9);
+  border-radius: 12px;
+  text-align: center;
+  color: var(--grey);
+
+  p {
+    margin: 0 0 16px;
+  }
+
+  button {
+    padding: 10px 24px;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
   }
 }
 
@@ -54,6 +105,12 @@
 .fx-gc-flow {
   .fx-gc-header {
     margin-bottom: 20px;
+
+    // Room for the grid / list / slider buttons (#fx-Icontab_nav ul, which
+    // sits at the top right as on the Services page).
+    &.fx-gc-header-with-views {
+      padding-right: 140px;
+    }
 
     h1 {
       margin: 0 0 4px;
@@ -447,7 +504,8 @@
     }
 
     input,
-    textarea {
+    textarea,
+    select {
       width: 100%;
       padding: 12px 14px;
       border: 1px solid var(--border-color);
@@ -468,7 +526,8 @@
       }
     }
 
-    input {
+    input,
+    select {
       height: 52px;
     }
 
@@ -476,6 +535,11 @@
       min-height: 104px;
       resize: vertical;
     }
+  }
+
+  // Message font: full width, under the quick-message chips.
+  .fx-gc-font-field {
+    margin-top: 16px;
   }
 
   .fx-gc-field-full {
@@ -599,7 +663,8 @@
   }
 }
 
-// Step 3: Checkout (src/pages/GiftCardCheckout.jsx).
+// Former step 3 review (GiftCardCheckout.jsx, removed: the shortcode now
+// uses the shared Checkout.jsx). Kept until the gift card review is settled.
 .fx-gc-flow {
   // "Edit" links on the review boxes: pencil icon + text.
   button.fx-gc-edit {

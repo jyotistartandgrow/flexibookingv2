@@ -239,7 +239,8 @@ axiosInstance.interceptors.response.use(
           Number(response.data.status) !== 200) ||
         !response?.data?.data?.booking_string;
       if (
-        /\/checkout\b/.test(url) ||
+        // /checkout only, not /checkout-fields.
+        /\/checkout(?![\w-])/.test(url) ||
         (/\/addtocart\b/.test(url) && refused)
       ) {
         clearAvailabilityCache();

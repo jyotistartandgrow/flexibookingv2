@@ -6,7 +6,11 @@ import { Provider } from "react-redux";
 import { createBookingStore, PERSIST_PREFIX } from "./store/store";
 import { PersistorContext } from "./store/PersistorContext";
 import { PersistGate } from "redux-persist/integration/react";
-import { setGift, setOpenDatePurchase } from "./store/step1Slice";
+import {
+  setGift,
+  setGiftCardPurchase,
+  setOpenDatePurchase,
+} from "./store/step1Slice";
 import { initializeBookingNonce } from "./Utils/Interceptor";
 import { __, initI18n, translateDynamic } from "./i18n";
 import Swal from "sweetalert2";
@@ -291,6 +295,7 @@ function mountReactApp(id, initialRoute, isNewSession, prepare) {
   const flow = {
     gift: id === "react_sgbm_starting_gift" || isOpenDatePurchase,
     opendatepurchase: isOpenDatePurchase,
+    giftcardpurchase: id === "react_sgbm_gift_card",
   };
   const { store, persistor } = createBookingStore(id, flow);
 
@@ -299,6 +304,7 @@ function mountReactApp(id, initialRoute, isNewSession, prepare) {
   if (isNewSession || !hasSavedBooking) {
     store.dispatch(setGift(flow.gift));
     store.dispatch(setOpenDatePurchase(flow.opendatepurchase));
+    store.dispatch(setGiftCardPurchase(flow.giftcardpurchase));
   }
 
   const props = {
@@ -343,6 +349,12 @@ function mountReactApp(id, initialRoute, isNewSession, prepare) {
     serviceIds: (el.dataset.serviceIds || "")
       .split(",")
       .map((serviceId) => toPositiveId(serviceId, ""))
+      .filter(Boolean),
+    // Gift card shortcode: data-gift-card-ids="1,2" lists only these cards
+    // (like the native [flexibooking_gift_cards ids="1,2"]).
+    giftCardIds: (el.dataset.giftCardIds || "")
+      .split(",")
+      .map((giftCardId) => toPositiveId(giftCardId, ""))
       .filter(Boolean),
   };
 

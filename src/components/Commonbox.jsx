@@ -37,6 +37,7 @@ import {
   setHasExtras,
 } from "../store/step3Slice";
 import axiosInstance from "../Utils/Interceptor";
+import { creditForBooking } from "../Utils/giftCardCredit";
 import { getParticipantSummary } from "../Utils/participants";
 import useDeviceType from "../Utils/useDeviceType";
 import { __, sprintf, getStripeLocale } from "../i18n";
@@ -65,6 +66,11 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
   const step = useSelector((state) => state.step1.step);
   const cart = useSelector((state) => state.step2.cart);
   const bookingkey = useSelector((state) => state.step3.bookingkey);
+  // Gift card credit used for this booking (checkout page).
+  const giftCardCredit = creditForBooking(
+    useSelector((state) => state.step1.giftCardCredit),
+    bookingkey,
+  );
   const bookingCoupons = useSelector((state) => state.step1.bookingCoupons);
   const couponcode = useSelector((state) => state.step1.couponcode);
   const gift = useSelector((state) => state.step1.gift);
@@ -548,6 +554,25 @@ export default function Commonbox({ setVisibleBottom, toggleCard }) {
                   {__("Total")} <span> {decodeHtml(cart.total_formatted)}</span>
                 </p>
               </div>
+              {/* Gift card credit: what it pays and what is left to pay. */}
+              {giftCardCredit?.applied && (
+                <div className="fx-gc-credit-totals">
+                  <p>
+                    {__("Gift card credit")}{" "}
+                    <span>
+                      -{decodeHtml(String(giftCardCredit.credit_formatted))}
+                    </span>
+                  </p>
+                  <p className="fx-gc-credit-due">
+                    {__("Remaining payment")}{" "}
+                    <span>
+                      {decodeHtml(
+                        String(giftCardCredit.remaining_due_formatted),
+                      )}
+                    </span>
+                  </p>
+                </div>
+              )}
               {(step == "paymentstep" || step == "checkoutstep") && (
                 <div
                   className="fx-down-icon-botttom"

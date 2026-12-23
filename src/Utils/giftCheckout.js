@@ -70,6 +70,42 @@ export const buildGiftCheckout = ({
   };
 };
 
+/**
+ * The gift groups of the /checkout request for a gift card (balance), from the
+ * gift card shortcode (#react_sgbm_gift_card), as the native gift card
+ * checkout sends them: the recipient (gift_details) and the delivery, plus the
+ * card's message and colour as checkout form values (gift_card_message,
+ * gift_card_color). The server reads those two from the form; only the
+ * message font goes in gift_customization (a gift card has no template).
+ * details: step1.giftCard.details.
+ */
+export const buildGiftCardProductCheckout = ({
+  receiverInfo = {},
+  details = {},
+  recipientContact = "",
+}) => ({
+  gift_details: buildGiftCheckout({
+    gift: true,
+    opendatepurchase: false,
+    receiverInfo,
+    recipientContact,
+  }).gift_details,
+  gift_customization: details.font ? { font_key: String(details.font) } : {},
+  gift_delivery: {
+    channel: "email",
+    target:
+      details.delivery === "purchaser_email"
+        ? "purchaser_email"
+        : "recipient_email",
+    timing: "immediate",
+  },
+  voucher_delivery: "",
+  form_values: {
+    gift_card_message: String(details.message ?? ""),
+    gift_card_color: String(details.color ?? ""),
+  },
+});
+
 const text = (value) =>
   value === null || value === undefined ? "" : String(value);
 

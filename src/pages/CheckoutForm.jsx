@@ -19,6 +19,7 @@ import { useNavigate } from "react-router-dom";
 import moment from "moment";
 import { __, sprintf } from "../i18n";
 import { useRegionalPreferences } from "../Utils/regionalPreferences";
+import { creditForBooking } from "../Utils/giftCardCredit";
 
 // A PaymentIntent that reached one of these is paid for as far as the booking
 // is concerned (`requires_capture` = authorised, captured later by the server).
@@ -91,10 +92,23 @@ export default function CheckoutForm() {
   const elements = useElements();
   const cart = useSelector((state) => state.step2.cart);
   const bookingKey = useSelector((state) => state.step3.bookingkey);
+  // Gift card credit pays part of the order: the card is charged the rest
+  // (the server works out the amount; this is the label).
+  const giftCardCredit = creditForBooking(
+    useSelector((state) => state.step1.giftCardCredit),
+    bookingKey,
+  );
+  const payLabel = giftCardCredit?.applied
+    ? giftCardCredit.remaining_due_formatted
+    : cart.total_formatted;
   const checkoutKey = useSelector((state) => state.step4.checkoutkey);
   const sessionExpired = useSelector((state) => state.step4.session_expired);
   const loading = useSelector((state) => state.step1.loading);
   const gift = useSelector((state) => state.step1.gift);
+  const giftcardpurchase = useSelector((state) => state.step1.giftcardpurchase);
+  // A gift card (balance) is a gift purchase too: the server then skips the
+  // service availability check, which a gift card has no service for.
+  const giftPurchase = Boolean(gift || giftcardpurchase);
   const opendatepurchase = useSelector((state) => state.step1.opendatepurchase);
   const redeemBooking = useSelector((state) => state.step1.redeemBooking);
   const voucher = useSelector((state) => state.step1.voucher);
@@ -192,7 +206,7 @@ export default function CheckoutForm() {
         booking: bookingKey,
         checkout: checkoutKey,
         paymentMethod: paymentMethod.id,
-        gift,
+        gift: giftPurchase,
       });
 
       if (!data || data.status != 200) {
@@ -313,7 +327,7 @@ export default function CheckoutForm() {
             {
               booking: bookingKey,
               checkout: checkoutKey,
-              gift,
+              gift: giftPurchase,
             },
           );
           if (paymentSaveResponse?.data?.status != 200) {
@@ -407,7 +421,7 @@ export default function CheckoutForm() {
             <button disabled={!stripe || loading} className="btn-primary">
               {loading
                 ? __("Processing...")
-                : sprintf(__("Pay %s"), decodeHtml(cart.total_formatted))}
+                : sprintf(__("Pay %s"), decodeHtml(String(payLabel ?? "")))}
             </button>
           </div>
           {message && <p>{message}</p>}

@@ -1,0 +1,177 @@
+// "Have a gift card?" on the checkout page (GiftCardCreditSection.jsx) and
+// the gift card credit lines of the order summary (Commonbox.jsx).
+
+.fx-booking .fx-gc-credit {
+  margin: 16px 0 24px;
+  padding: 24px;
+  border: 1px solid var(--new-border-color);
+  border-radius: var(--fx-border-medium-radius);
+  background: var(--white, #fff);
+  text-align: left;
+
+  .fx-gc-credit-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 12px;
+    color: var(--darkgrey);
+    font-size: var(--all-sub-heading);
+    font-weight: 400;
+
+    svg {
+      flex: 0 0 auto;
+      color: var(--primary-color);
+    }
+  }
+
+  label {
+    display: block;
+    margin: 12px 0 6px;
+    color: var(--darkgrey);
+    font-size: 14px;
+    font-weight: 400;
+    text-transform: none;
+  }
+
+  .fx-gc-credit-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+
+    input[type="text"],
+    input[type="number"] {
+      flex: 1 1 260px;
+      max-width: 400px;
+      height: 52px;
+      margin: 0;
+      padding: 14px 16px;
+      border: 1px solid var(--new-border-color);
+      border-radius: var(--fx-border-medium-radius);
+      background: #fff;
+      font-size: var(--all-input-fontsize);
+      box-sizing: border-box;
+
+      &:disabled {
+        background: #f6f6f8;
+        cursor: not-allowed;
+      }
+
+      &.fx-invalid {
+        border-color: var(--error-color) !important;
+      }
+    }
+  }
+
+  .fx-gc-credit-btn {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 52px;
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid var(--primary-color);
+    border-radius: var(--fx-border-medium-radius);
+    background: #fff;
+    color: var(--darkgrey);
+    font-size: var(--normal-descriptionsize);
+    cursor: pointer;
+    box-shadow: none;
+
+    &:hover:not(:disabled) {
+      background: var(--primary-color);
+      color: #fff;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  }
+
+  .fx-gc-credit-help,
+  .fx-gc-credit-note,
+  .fx-gc-credit-status {
+    margin: 8px 0 0;
+    font-size: 14px;
+  }
+
+  .fx-gc-credit-help {
+    color: var(--grey);
+  }
+
+  .fx-gc-credit-note {
+    color: var(--darkgrey);
+    font-weight: 600;
+  }
+
+  .fx-gc-credit-status {
+    color: var(--error-color, #d32f2f);
+  }
+
+  .fx-gc-credit-summary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 16px;
+    max-width: 480px;
+    margin: 16px 0 0;
+    padding: 12px 16px;
+    border-radius: var(--fx-border-medium-radius);
+    background: #f8f8fb;
+    font-size: 14px;
+
+    dt {
+      margin: 0;
+      color: var(--grey);
+    }
+
+    dd {
+      margin: 0;
+      color: var(--darkgrey);
+      font-weight: 600;
+      text-align: right;
+    }
+
+    dt:last-of-type,
+    dd:last-of-type {
+      padding-top: 6px;
+      border-top: 1px solid var(--new-border-color);
+    }
+  }
+}
+
+// Order summary: under the total.
+.fx-booking .fx-gc-credit-totals,
+.p-sidebar-content .fx-gc-credit-totals {
+  padding: 0 20px 12px;
+
+  p {
+    margin: 0 0 6px;
+    color: var(--grey);
+    font-size: 16px;
+    font-weight: 400;
+
+    span {
+      float: right;
+      color: var(--darkgrey);
+      font-weight: 700;
+    }
+  }
+
+  .fx-gc-credit-due {
+    color: var(--darkgrey);
+    font-weight: 600;
+  }
+}
+
+@media screen and (max-width: 580px) {
+  .fx-booking .fx-gc-credit {
+    padding: 16px;
+
+    .fx-gc-credit-controls input[type="text"],
+    .fx-gc-credit-controls input[type="number"],
+    .fx-gc-credit-btn {
+      flex-basis: 100%;
+      max-width: none;
+    }
+  }
+}

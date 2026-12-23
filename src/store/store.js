@@ -1,5 +1,9 @@
 import { configureStore } from "@reduxjs/toolkit";
-import step1Reducer, { setGift, setOpenDatePurchase } from "./step1Slice";
+import step1Reducer, {
+  setGift,
+  setGiftCardPurchase,
+  setOpenDatePurchase,
+} from "./step1Slice";
 import step2Reducer from "./step2Slice";
 import step3Reducer from "./step3Slice";
 import step4Reducer from "./step4Slice";
@@ -20,7 +24,8 @@ const appReducer = combineReducers({
 
 // Creates an isolated Redux store (and its sessionStorage entry) for one
 // shortcode, so several shortcodes on the same page never share state.
-// flow: what the shortcode itself is ({ gift, opendatepurchase }). A reset
+// flow: what the shortcode itself is ({ gift, opendatepurchase,
+// giftcardpurchase }). A reset
 // returns to it, not to the slice defaults: otherwise resetting the gift
 // shortcode (e.g. on the thank-you page) saved gift=false, and a reload
 // then opened the gift page in the date flow.
@@ -35,9 +40,13 @@ export function createBookingStore(key, flow = {}) {
       // resets ALL slices of this store, then restores the shortcode's flow
       let next = appReducer(undefined, action);
       next = appReducer(next, setGift(Boolean(flow.gift)));
-      return appReducer(
+      next = appReducer(
         next,
         setOpenDatePurchase(Boolean(flow.opendatepurchase)),
+      );
+      return appReducer(
+        next,
+        setGiftCardPurchase(Boolean(flow.giftcardpurchase)),
       );
     }
     return appReducer(state, action);

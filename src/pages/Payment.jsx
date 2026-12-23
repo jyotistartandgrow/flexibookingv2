@@ -15,6 +15,7 @@ import { Elements } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js";
 import closeicon from "../assets/close2.svg";
 import { applyCouponToBooking } from "../Utils/coupons";
+import { creditForBooking } from "../Utils/giftCardCredit";
 import { __, sprintf, getStripeLocale } from "../i18n";
 
 const stripePromiseCache = {};
@@ -27,10 +28,17 @@ export default function Payment(props) {
   const date = useSelector((state) => state.step1.date);
   const cart = useSelector((state) => state.step2.cart);
   const bookingkey = useSelector((state) => state.step3.bookingkey);
+  // Gift card credit used for this booking: only the rest is charged.
+  const giftCardCredit = creditForBooking(
+    useSelector((state) => state.step1.giftCardCredit),
+    bookingkey,
+  );
   const couponcode = useSelector((state) => state.step1.couponcode);
   // Coupons already applied to this booking from the checkout page.
   const bookingCoupons = useSelector((state) => state.step1.bookingCoupons);
   const checkoutkey = useSelector((state) => state.step4.checkoutkey);
+  // Gift card shortcode: no coupons and no service date.
+  const giftcardpurchase = useSelector((state) => state.step1.giftcardpurchase);
   // Coupons are applied once per checkout session, not every time the user
   // navigates back to the payment step.
   const appliedCouponsFor = useRef(null);
@@ -46,13 +54,13 @@ export default function Payment(props) {
   }, [stripe_key]);
 
   useEffect(() => {
-    if (step != "paymentstep") return;
+    if (step != "paymentstep" || giftcardpurchase) return;
     const sessionKey = `${bookingkey}|${checkoutkey}`;
     if (appliedCouponsFor.current === sessionKey) return;
     appliedCouponsFor.current = sessionKey;
     auto_apply_coupon();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, bookingkey, checkoutkey]);
+  }, [step, bookingkey, checkoutkey, giftcardpurchase]);
 
   const auto_apply_coupon = async () => {
     dispatch(setLoading(true));
@@ -133,7 +141,10 @@ export default function Payment(props) {
             </h1>
           )}
           {stripePromise && (
-            <Elements stripe={stripePromise} options={{ locale: getStripeLocale() }}>
+            <Elements
+              stripe={stripePromise}
+              options={{ locale: getStripeLocale() }}
+            >
               <CheckoutForm />
             </Elements>
           )}
@@ -147,10 +158,12 @@ export default function Payment(props) {
             </h1>
           )}
           <div className="fx-order-summary">
-            <div className="fx-service-date">
-              <strong>{__("Service Date:")}</strong>
-              <p>{moment(date).format("MMMM Do, YYYY")}</p>
-            </div>
+            {!giftcardpurchase && (
+              <div className="fx-service-date">
+                <strong>{__("Service Date:")}</strong>
+                <p>{moment(date).format("MMMM Do, YYYY")}</p>
+              </div>
+            )}
 
             <table className="fx-summary-table">
               <thead>
@@ -202,6 +215,24 @@ export default function Payment(props) {
                   {decodeHtml(cart?.total_formatted)}
                 </span>
               </div>
+              {giftCardCredit?.applied && (
+                <>
+                  <div className="fx-summary-line">
+                    <span>{__("Gift card credit")}</span>
+                    <span className="value">
+                      -{decodeHtml(String(giftCardCredit.credit_formatted))}
+                    </span>
+                  </div>
+                  <div className="fx-summary-line">
+                    <span>{__("Remaining payment")}</span>
+                    <span className="value">
+                      {decodeHtml(
+                        String(giftCardCredit.remaining_due_formatted),
+                      )}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </>

@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { sprintf, __ } from "../i18n";
-import {
-  BUSINESS_NAME,
-  formatMoney,
-  getDeliveryOptions,
-} from "../Utils/giftCard";
+import { formatCardAmount, getDeliveryOptions } from "../Utils/giftCard";
 
 // Pieces shared by the Personalise and Checkout steps of the gift card page.
 
@@ -12,12 +8,11 @@ import {
  * Order details at the top of the page: the same card as the other
  * shortcodes (OrderDetailsCard.jsx, orderdetails.scss).
  */
-export function GiftCardSummary({ card, amount, details }) {
+export function GiftCardSummary({ card, amount, details, recipient = "" }) {
   const [isOpen, setIsOpen] = useState(false);
   const cardRef = useRef(null);
-  const money = formatMoney(amount, card.currency);
-  const recipient = details.recipient.trim();
-  const sender = details.sender.trim();
+  const money = formatCardAmount(card, amount);
+  const recipientName = String(recipient).trim();
   const delivery = getDeliveryOptions().find(
     (option) => option.value === details.delivery,
   )?.title;
@@ -50,7 +45,7 @@ export function GiftCardSummary({ card, amount, details }) {
               <div className="fx-calendar-icon"></div>
               <span>
                 {card.name}
-                {recipient && ` · ${sprintf(__("for %s"), recipient)}`}
+                {recipientName && ` · ${sprintf(__("for %s"), recipientName)}`}
               </span>
             </div>
             <span className="fx-price">{money}</span>
@@ -62,11 +57,9 @@ export function GiftCardSummary({ card, amount, details }) {
             <div className="fx-serviceitem">
               <div className="itemname">
                 {card.name}
-                {(recipient || sender) && (
+                {recipientName && (
                   <div className="time">
-                    {recipient && sprintf(__("For %s"), recipient)}
-                    {recipient && sender && " · "}
-                    {sender && sprintf(__("from %s"), sender)}
+                    {sprintf(__("For %s"), recipientName)}
                   </div>
                 )}
                 {delivery && <div className="time">{delivery}</div>}
@@ -85,10 +78,9 @@ export function GiftCardSummary({ card, amount, details }) {
   );
 }
 
-/** The personalised card: business, amount, recipient, sender and code. */
-export function GiftCardPreview({ amount, currency, details }) {
-  const recipient = details.recipient.trim() || __("Giulia");
-  const sender = details.sender.trim() || __("Marco");
+/** The personalised card: business, amount, recipient and code. */
+export function GiftCardPreview({ card, amount, details, recipient = "" }) {
+  const recipientName = String(recipient).trim() || __("Giulia");
   return (
     <div
       className="fx-gc-preview fx-gc-preview-wide"
@@ -96,13 +88,15 @@ export function GiftCardPreview({ amount, currency, details }) {
       aria-hidden="true"
     >
       <span className="fx-gc-preview-name">
-        {BUSINESS_NAME} · {__("Gift card")}
+        {card.businessName
+          ? `${card.businessName} · ${__("Gift card")}`
+          : __("Gift card")}
       </span>
       <strong className="fx-gc-preview-amount">
-        {formatMoney(amount, currency)}
+        {formatCardAmount(card, amount)}
       </strong>
       <span className="fx-gc-preview-foot">
-        <span>{sprintf(__("For %1$s · from %2$s"), recipient, sender)}</span>
+        <span>{sprintf(__("For %s"), recipientName)}</span>
         <span className="fx-gc-preview-code">GIFT-••••-••••</span>
       </span>
     </div>

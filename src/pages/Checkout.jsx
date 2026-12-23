@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useSelector, useDispatch, useStore } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import "primereact/resources/themes/saga-blue/theme.css";
@@ -21,6 +21,8 @@ import {
   setLoading,
   setBookingCoupons,
   setCouponlist,
+  selectGiftCard,
+  setGiftCardCredit,
 } from "../store/step1Slice";
 import { setCart } from "../store/step2Slice";
 import { applyCouponToBooking } from "../Utils/coupons";
@@ -34,6 +36,13 @@ import {
   setRecoveredCustomer,
 } from "../store/step4Slice";
 import FlexiCartGdprNotice from "../components/FlexiCartGdprNotice";
+import CheckoutFormField from "../components/CheckoutFormField";
+import {
+  defaultFieldValue,
+  fieldValueForServer,
+  isBlankValue,
+  splitCheckoutForms,
+} from "../Utils/checkoutForms";
 import {
   currentPageUrl,
   customerFromBilling,
@@ -41,6 +50,7 @@ import {
 } from "../Utils/flexicart";
 import GiftCardPreviewButton from "./Giftcardpreviewbutton";
 import {
+  buildGiftCardProductCheckout,
   buildGiftCheckout,
   isGiftCardPurchase,
   recipientPhone,
@@ -52,6 +62,12 @@ import {
   validatePhoneForCountry,
 } from "../Utils/Functions";
 import CouponSection from "./CouponSection";
+import GiftCardCreditSection from "./GiftCardCreditSection";
+import {
+  creditCoversOrder,
+  creditForBooking,
+  isCreditPaymentCard,
+} from "../Utils/giftCardCredit";
 import { useRegionalPreferences } from "../Utils/regionalPreferences";
 import { __, sprintf, withElement } from "../i18n";
 
@@ -69,6 +85,18 @@ const DEFAULT_RECIPIENT_FIELDS = {
   country: { enabled: true, required: false },
   postcode: { enabled: true, required: false },
 };
+
+// Gift card shortcode: recipient fields asked on its Personalise step, and
+// the ones that can still be asked here.
+const GIFT_CARD_PERSONALISE_RECIPIENT = ["first_name", "last_name", "email"];
+const GIFT_RECIPIENT_EXTRA_FIELDS = [
+  "phone",
+  "address",
+  "city",
+  "state",
+  "country",
+  "postcode",
+];
 
 // /checkout validation field names -> the receiver error keys and billing /
 // invoice fields of this form, so a server rejection highlights the right
@@ -143,6 +171,16 @@ export default function Checkout(props) {
     (state) => state.step1.giftCustomization || { message: "" },
   );
   const opendatepurchase = useSelector((state) => state.step1.opendatepurchase);
+  // Gift card shortcode (#react_sgbm_gift_card): a gift card (balance). Its
+  // recipient name and email, message, colour and delivery come from the
+  // Personalise step; this page adds the buyer, any other recipient fields
+  // and the payment, like the native gift card checkout.
+  const giftcardpurchase = useSelector((state) => state.step1.giftcardpurchase);
+  const giftCardDetails = useSelector(selectGiftCard).details;
+  // Gift recipient section and checks: service gifts and gift cards.
+  const hasGiftRecipient = (gift && !opendatepurchase) || giftcardpurchase;
+  // Gifts and gift cards are paid in full online.
+  const onlinePaymentOnly = gift || giftcardpurchase;
   const voucherDetail = useSelector((state) => state.step3.voucherdetail);
   const redeemBooking = useSelector((state) => state.step1.redeemBooking);
   // Billing details restored from a FlexiCart recovery link (copied once).
@@ -173,17 +211,140 @@ export default function Checkout(props) {
   );
   const recipientField = (key) =>
     recipientFields[key] || DEFAULT_RECIPIENT_FIELDS[key];
+  // Gift card: the recipient's name and email are filled in on the
+  // Personalise step, so only the other enabled recipient fields show here.
+  const showRecipientField = (key) =>
+    recipientField(key).enabled &&
+    !(giftcardpurchase && GIFT_CARD_PERSONALISE_RECIPIENT.includes(key));
+  const showGiftRecipientSection =
+    hasGiftRecipient &&
+    (!giftcardpurchase ||
+      GIFT_RECIPIENT_EXTRA_FIELDS.some((key) => recipientField(key).enabled));
   const [configuredFields, setVisibleField] = useState({});
+  // Checkout fields from Forms for this booking (/checkout-fields): the same
+  // fields, labels, required flags and conditions as the native checkout.
+  // null until loaded, for voucher redemption, and on servers without that
+  // endpoint (then /get-fields says which standard fields show).
+  const [checkoutForms, setCheckoutForms] = useState(null);
+  const [refreshFieldKeys, setRefreshFieldKeys] = useState([]);
+  // Fields with no fixed place on this page (Address Line 2, fields the admin
+  // added, extra forms), keyed by Forms field key, and their errors.
+  const [extraValues, setExtraValues] = useState({});
+  const [extraErrors, setExtraErrors] = useState({});
+  const formLayout = useMemo(
+    () => splitCheckoutForms(checkoutForms),
+    [checkoutForms],
+  );
+  const standardFields = formLayout.standard;
+  const formsVisibleFields = useMemo(
+    () =>
+      Object.fromEntries(Object.keys(standardFields).map((key) => [key, true])),
+    [standardFields],
+  );
+  const baseVisibleFields = checkoutForms
+    ? formsVisibleFields
+    : configuredFields;
   const visibleField = props.redeemBooking
     ? {
-        ...configuredFields,
+        ...baseVisibleFields,
         sgbm_field_5: true,
         sgbm_field_6: true,
         sgbm_field_7: true,
         sgbm_field_8: true,
         sgbm_field_9: true,
       }
-    : configuredFields;
+    : baseVisibleFields;
+  // Required as set in Forms. With /get-fields: every shown field except
+  // Last Name and State, as before.
+  const isRequiredField = (key) =>
+    checkoutForms
+      ? Boolean(standardFields[key]?.required)
+      : Boolean(visibleField[key]) &&
+        !["sgbm_field_2", "sgbm_field_7"].includes(key);
+  // The admin's label (Forms) for a standard field, else this page's own.
+  const fieldLabel = (key, fallback) => standardFields[key]?.label || fallback;
+  const fieldPlaceholder = (key, fallback) =>
+    standardFields[key]?.placeholder || fieldLabel(key, fallback);
+  const requiredMark = (key) =>
+    isRequiredField(key) ? (
+      <span className="fx-required-mark" aria-hidden="true">
+        {" *"}
+      </span>
+    ) : null;
+  // Values for the /checkout-fields conditions, keyed by Forms field key.
+  const formsValues = useMemo(() => {
+    const values = { ...extraValues };
+    Object.entries(standardFields).forEach(([key, field]) => {
+      values[field.key] = billdata[key] ?? "";
+    });
+    return values;
+  }, [billdata, extraValues, standardFields]);
+  const setExtraValue = (key, value) => {
+    setExtraValues((current) => ({ ...current, [key]: value }));
+    setExtraErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
+  // The country of an extra field's address: its linked country field, or
+  // the country field of the same address (billing: the billing Country).
+  const countryFor = (field) => {
+    const valueOf = (fieldKey) => {
+      const standard = Object.entries(standardFields).find(
+        ([, item]) => item.key === fieldKey,
+      );
+      return standard ? billdata[standard[0]] : extraValues[fieldKey];
+    };
+    if (field.country_field) return valueOf(field.country_field) || "";
+    const prefix = String(field.mapping || "").split(".")[0];
+    if (prefix === "billing" || prefix === "customer") {
+      return billdata.sgbm_field_8 || "";
+    }
+    const country = formLayout.extraFields.find(
+      (item) =>
+        item.type === "country" &&
+        String(item.mapping || "").startsWith(`${prefix}.`),
+    );
+    return country ? extraValues[country.key] || "" : "";
+  };
+  // A half-width field that would be alone on its row (no half-width field
+  // after it) takes the full row instead of leaving half of it blank.
+  const fillRows = (fields) => {
+    let rowOpen = false;
+    return fields.map((field, index) => {
+      if (field.width === "full") {
+        rowOpen = false;
+        return field;
+      }
+      if (rowOpen) {
+        rowOpen = false;
+        return field;
+      }
+      const next = fields[index + 1];
+      if (!next || next.width === "full") return { ...field, width: "full" };
+      rowOpen = true;
+      return field;
+    });
+  };
+  const renderExtraFields = (fields) =>
+    fields.length > 0 && (
+      <div className="fx-inputgroup fx-form-fields">
+        {fillRows(fields).map((field) => (
+          <CheckoutFormField
+            key={field.key}
+            field={field}
+            value={extraValues[field.key] ?? defaultFieldValue(field)}
+            onChange={(value) => setExtraValue(field.key, value)}
+            error={extraErrors[field.key]}
+            countries={countries?.data}
+            countryValue={countryFor(field)}
+            phoneCountry={countryFor(field).toLowerCase() || phoneCountry}
+          />
+        ))}
+      </div>
+    );
   // Defaults from /settings regional_preferences (country, phone country).
   const { country: siteCountry, phoneCountry } = useRegionalPreferences();
   const [selectedCountry, setSelectedCountry] = useState(null);
@@ -191,6 +352,27 @@ export default function Checkout(props) {
   const [selectedPaymentCard, setSelectedPaymentCard] = useState(null);
   const [paymentMethodsLoading, setPaymentMethodsLoading] = useState(false);
   const [paymentMethodsError, setPaymentMethodsError] = useState("");
+  // Gift card credit for this booking (GiftCardCreditSection). While it is
+  // applied only card payment is offered, for the remaining amount; when it
+  // covers the whole order the booking is confirmed without payment.
+  const giftCardCredit = creditForBooking(
+    useSelector((state) => state.step1.giftCardCredit),
+    bookingkey,
+  );
+  const creditApplied = Boolean(giftCardCredit?.applied);
+  const creditCoversAll = creditCoversOrder(giftCardCredit);
+  const visiblePaymentGroups = useMemo(
+    () =>
+      creditApplied
+        ? paymentGroups
+            .map((group) => ({
+              ...group,
+              cards: (group.cards || []).filter(isCreditPaymentCard),
+            }))
+            .filter((group) => group.cards.length > 0)
+        : paymentGroups,
+    [paymentGroups, creditApplied],
+  );
 
   useEffect(() => {
     setErrorlist({});
@@ -207,7 +389,48 @@ export default function Checkout(props) {
     }
     getFields();
     getRecipientFields();
-  }, [step]);
+  }, [step, bookingkey]);
+
+  // Extra fields start with their Forms default.
+  useEffect(() => {
+    if (!formLayout.extraFields.length) return;
+    setExtraValues((current) => {
+      let changed = false;
+      const next = { ...current };
+      formLayout.extraFields.forEach((field) => {
+        if (!(field.key in next)) {
+          next[field.key] = defaultFieldValue(field);
+          changed = true;
+        }
+      });
+      return changed ? next : current;
+    });
+  }, [formLayout]);
+
+  // Fields shown on a condition: ask again when a field the conditions use
+  // (refresh_fields) or the payment method changes, after a short pause.
+  const refreshSignature =
+    checkoutForms && step === "checkoutstep"
+      ? JSON.stringify([
+          selectedPaymentCard?.method || "",
+          refreshFieldKeys.map((key) => formsValues[key] ?? ""),
+        ])
+      : "";
+  const formsRefreshedWith = useRef("");
+  useEffect(() => {
+    if (!refreshSignature) return undefined;
+    if (!formsRefreshedWith.current) {
+      formsRefreshedWith.current = refreshSignature;
+      return undefined;
+    }
+    if (formsRefreshedWith.current === refreshSignature) return undefined;
+    const timer = setTimeout(() => {
+      formsRefreshedWith.current = refreshSignature;
+      loadCheckoutForms({ quiet: true });
+    }, 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshSignature]);
 
   useEffect(() => {
     if (step != "checkoutstep" || !bookingkey) {
@@ -215,6 +438,17 @@ export default function Checkout(props) {
     }
     getPaymentMethods();
   }, [step, gift, bookingkey]);
+
+  // With gift card credit, a payment choice other than card payment is
+  // replaced by the first card payment.
+  useEffect(() => {
+    if (!creditApplied || isCreditPaymentCard(selectedPaymentCard)) return;
+    const card =
+      visiblePaymentGroups.flatMap((group) => group.cards || [])[0] || null;
+    setSelectedPaymentCard(card);
+    dispatch(setSelectedPaymentMethod(card?.method || null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creditApplied, visiblePaymentGroups]);
 
   useEffect(() => {
     if (step !== "checkoutstep" || !props.redeemBooking) return;
@@ -472,8 +706,44 @@ export default function Checkout(props) {
     }
   };
 
-  // The checkout form's fields don't change during a visit: load them once.
+  // Checkout fields from Forms for this booking. false when the server has
+  // no /checkout-fields (older plugin) or it could not answer.
+  const loadCheckoutForms = async ({ quiet = false } = {}) => {
+    const key = bookingkey;
+    if (!quiet) {
+      dispatch(setLoading(true));
+      formsRefreshedWith.current = "";
+    }
+    try {
+      const { data } = await axiosInstance.post("/checkout-fields", {
+        booking_key: key,
+        values: formsValues,
+        payment_method: selectedPaymentCard?.method || "",
+      });
+      const forms = data?.data?.forms;
+      if (!Array.isArray(forms)) return false;
+      // A newer booking replaced this one meanwhile.
+      if (key !== store.getState().step3.bookingkey) return true;
+      setCheckoutForms(forms);
+      setRefreshFieldKeys(
+        Array.isArray(data.data.refresh_fields) ? data.data.refresh_fields : [],
+      );
+      return true;
+    } catch (error) {
+      if (!quiet) console.warn("Checkout fields from Forms unavailable", error);
+      return false;
+    } finally {
+      if (!quiet) dispatch(setLoading(false));
+    }
+  };
+
+  // Forms for this booking; else the standard fields shown per /get-fields,
+  // which don't change during a visit: loaded once.
   const getFieldsRequest = async () => {
+    if (!props.redeemBooking && bookingkey && (await loadCheckoutForms())) {
+      return;
+    }
+    setCheckoutForms(null);
     const cached = isCached("/get-fields");
     if (!cached) dispatch(setLoading(true));
     const { data } = await cachedGet("/get-fields", { ttl: SESSION_TTL });
@@ -512,7 +782,7 @@ export default function Checkout(props) {
       const responseCards = Array.isArray(paymentData?.cards)
         ? paymentData.cards
         : [];
-      const groups = gift
+      const groups = onlinePaymentOnly
         ? responseGroups
             .map((group) => ({
               ...group,
@@ -523,7 +793,7 @@ export default function Checkout(props) {
             }))
             .filter((group) => group.cards.length > 0)
         : responseGroups;
-      const cards = gift
+      const cards = onlinePaymentOnly
         ? responseCards.filter(
             (card) => card.method === "online" && card.id != "partial_payment",
           )
@@ -577,7 +847,21 @@ export default function Checkout(props) {
   const checkoutRequest = async () => {
     setServerBillingMessages({});
     setServerReceiverMessages({});
-    if (!selectedPaymentCard) {
+    // Gift card credit that can no longer be used must be removed first.
+    if (giftCardCredit?.needsRemoval) {
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 4000,
+        icon: "error",
+        title:
+          giftCardCredit.error ||
+          __("Your gift card reservation expired. Apply the code again."),
+      });
+      return;
+    }
+    if (!selectedPaymentCard && !creditCoversAll) {
       Swal.fire({
         toast: true,
         position: "top-end",
@@ -589,8 +873,8 @@ export default function Checkout(props) {
       return;
     }
 
-    // Validate gift receiver information if gift is enabled
-    if (gift && !opendatepurchase) {
+    // Validate gift receiver information for gifts and gift cards
+    if (hasGiftRecipient) {
       const errors = {};
 
       // Shown / required per the Gift Recipient form settings
@@ -665,18 +949,33 @@ export default function Checkout(props) {
       setReceiverErrors({});
     }
 
-    if (!billdata.sgbm_field_1 && visibleField.sgbm_field_1) {
+    // Standard fields: shown per Forms (or /get-fields), required per Forms.
+    const isBlank = (value) => !String(value ?? "").trim();
+    const requiredBlank = (key) =>
+      isRequiredField(key) && isBlank(billdata[key]);
+    if (requiredBlank("sgbm_field_1")) {
       setErrorlist({ sgbm_field_1: true });
       return;
     }
-    if (visibleField.sgbm_field_3) {
-      if (!billdata.sgbm_field_3 || !validateEmail(billdata.sgbm_field_3)) {
-        setErrorlist({ sgbm_field_3: true });
-        return;
-      }
+    if (requiredBlank("sgbm_field_2")) {
+      setErrorlist({ sgbm_field_2: true });
+      return;
+    }
+    if (
+      visibleField.sgbm_field_3 &&
+      (requiredBlank("sgbm_field_3") ||
+        (!isBlank(billdata.sgbm_field_3) &&
+          !validateEmail(String(billdata.sgbm_field_3).trim())))
+    ) {
+      setErrorlist({ sgbm_field_3: true });
+      return;
     }
     if (visibleField.sgbm_field_4) {
-      if (numberOnly.trim() == "" || !phoneValid) {
+      const phoneBlank = numberOnly.trim() == "";
+      if (
+        (isRequiredField("sgbm_field_4") && phoneBlank) ||
+        (!phoneBlank && !phoneValid)
+      ) {
         setErrorlist({ sgbm_field_4: true });
         Swal.fire({
           toast: true,
@@ -691,37 +990,49 @@ export default function Checkout(props) {
         return;
       }
     }
-    if (
-      !String(billdata.sgbm_field_5 || "").trim() &&
-      visibleField.sgbm_field_5
-    ) {
-      setErrorlist({ sgbm_field_5: true });
-      return;
+    for (const key of ["sgbm_field_5", "sgbm_field_6", "sgbm_field_8"]) {
+      if (requiredBlank(key)) {
+        setErrorlist({ [key]: true });
+        return;
+      }
     }
     if (
-      !String(billdata.sgbm_field_6 || "").trim() &&
-      visibleField.sgbm_field_6
+      (props.redeemBooking && !billdata.sgbm_field_7) ||
+      requiredBlank("sgbm_field_7")
     ) {
-      setErrorlist({ sgbm_field_6: true });
-      return;
-    }
-    if (!billdata.sgbm_field_8 && visibleField.sgbm_field_8) {
-      setErrorlist({ sgbm_field_8: true });
-      return;
-    }
-    if (props.redeemBooking && !billdata.sgbm_field_7) {
       setErrorlist({ sgbm_field_7: true });
       return;
     }
-    if (
-      !String(billdata.sgbm_field_9 || "").trim() &&
-      visibleField.sgbm_field_9
-    ) {
-      setErrorlist({ sgbm_field_9: true });
-      return;
+    for (const key of ["sgbm_field_9", "sgbm_field_10"]) {
+      if (requiredBlank(key)) {
+        setErrorlist({ [key]: true });
+        return;
+      }
     }
-    if (!billdata.sgbm_field_10 && visibleField.sgbm_field_10) {
-      setErrorlist({ sgbm_field_10: true });
+
+    // Other Forms fields: required ones filled in, emails valid. The server
+    // checks the rest (lengths, options) and names any field it refuses.
+    const extraFieldErrors = {};
+    formLayout.extraFields.forEach((field) => {
+      const value = extraValues[field.key] ?? defaultFieldValue(field);
+      if (field.required && isBlankValue(value)) {
+        extraFieldErrors[field.key] = true;
+      } else if (
+        field.type === "email" &&
+        !isBlankValue(value) &&
+        !validateEmail(String(value).trim())
+      ) {
+        extraFieldErrors[field.key] = true;
+      }
+    });
+    if (Object.keys(extraFieldErrors).length > 0) {
+      setExtraErrors(extraFieldErrors);
+      window.requestAnimationFrame(() => {
+        document
+          .querySelector(".fx-checkoutpage .fx-form-fields .fx-errortext")
+          ?.closest(".fx-element-box")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
       return;
     }
 
@@ -761,24 +1072,33 @@ export default function Checkout(props) {
     }
 
     dispatch(setLoading(true));
+    // An untouched phone input still holds the dial code: send nothing
+    // rather than "+39", which the server rejects.
+    const recipientContact = recipientPhone(
+      receiverInfo.phoneNumber,
+      selectedCountry?.dialCode,
+    );
     const {
       gift_details: gift_info,
       gift_customization: giftCustomizationData,
       gift_delivery: giftDeliveryData,
       voucher_delivery: voucherDeliveryData,
-    } = buildGiftCheckout({
-      gift,
-      opendatepurchase,
-      receiverInfo,
-      giftCustomization,
-      billdata,
-      // An untouched phone input still holds the dial code: send nothing
-      // rather than "+39", which the server rejects.
-      recipientContact: recipientPhone(
-        receiverInfo.phoneNumber,
-        selectedCountry?.dialCode,
-      ),
-    });
+      // Gift card message and colour (checkout form values).
+      form_values: formValues,
+    } = giftcardpurchase
+      ? buildGiftCardProductCheckout({
+          receiverInfo,
+          details: giftCardDetails,
+          recipientContact,
+        })
+      : buildGiftCheckout({
+          gift,
+          opendatepurchase,
+          receiverInfo,
+          giftCustomization,
+          billdata,
+          recipientContact,
+        });
 
     const billingDataForRequest = {
       ...billdata,
@@ -796,11 +1116,28 @@ export default function Checkout(props) {
       ].forEach((key) => delete billingDataForRequest[key]);
     }
 
-    const { data } = await axiosInstance.post(`/checkout`, {
+    // Forms values: the gift card message and colour, the extra fields, and
+    // standard fields whose Forms key isn't the billing_details key.
+    const checkoutFormValues = { ...(formValues || {}) };
+    formLayout.extraFields.forEach((field) => {
+      checkoutFormValues[field.key] = fieldValueForServer(
+        field,
+        extraValues[field.key] ?? defaultFieldValue(field),
+      );
+    });
+    Object.entries(standardFields).forEach(([key, field]) => {
+      if (field.key !== key) {
+        checkoutFormValues[field.key] = billingDataForRequest[key] ?? "";
+      }
+    });
+
+    // Paid in full with gift card credit: no payment choice.
+    const paymentCard = creditCoversAll ? null : selectedPaymentCard;
+    const checkoutPayload = {
       booking_data: bookingkey,
-      payment_method: selectedPaymentCard.method,
-      payment_mode: selectedPaymentCard.choice,
-      payment_gateway: selectedPaymentCard.gateway,
+      payment_method: paymentCard?.method || "",
+      payment_mode: paymentCard?.choice || "",
+      payment_gateway: paymentCard?.gateway || "",
       billing_details: billingDataForRequest,
       request_invoice: Boolean(invoice),
       shipping_details: {
@@ -818,7 +1155,10 @@ export default function Checkout(props) {
       gift_customization: giftCustomizationData,
       gift_delivery: giftDeliveryData,
       voucher_delivery: voucherDeliveryData,
-      is_gift: gift,
+      ...(Object.keys(checkoutFormValues).length > 0
+        ? { form_values: checkoutFormValues }
+        : {}),
+      is_gift: gift || giftcardpurchase,
       is_open_date_purchase: Boolean(opendatepurchase),
       other_data: {
         terms_conditions: 1,
@@ -837,17 +1177,46 @@ export default function Checkout(props) {
         age_group_to_3: 100,
         age_group_total_3: 0,
         input_coupon_code: "",
-        is_gift: gift,
+        is_gift: gift || giftcardpurchase,
       },
-      payment_method_id: selectedPaymentCard.id,
-    });
+      payment_method_id: paymentCard?.id || "",
+    };
+
+    // The gift card pays the whole order: confirm the booking now, with the
+    // same checkout details (/gift-card-complete), and show the thank-you page.
+    if (creditCoversAll) {
+      const { data: completed } = await axiosInstance.post(
+        "/gift-card-complete",
+        {
+          booking_key: bookingkey,
+          request_invoice: Boolean(invoice),
+          checkout_data: checkoutPayload,
+        },
+      );
+      if (completed?.data?.status === "success") {
+        dispatch(setBillingDetails(billingDataForRequest));
+        dispatch(setGiftCardCredit(null));
+        dispatch(setLoading(false));
+        navigate(
+          opendatepurchase
+            ? `/opendate-thankyou?pid=${bookingkey}`
+            : `/thankyou?pid=${bookingkey}`,
+        );
+      } else {
+        showCheckoutError(completed);
+        dispatch(setLoading(false));
+      }
+      return;
+    }
+
+    const { data } = await axiosInstance.post(`/checkout`, checkoutPayload);
 
     if (data && data.status == 200 && data.data.status == "success") {
       dispatch(setBillingDetails(billingDataForRequest));
       if (
-        selectedPaymentCard.method === "offline" ||
-        selectedPaymentCard.method === "cash_on_delivery" ||
-        selectedPaymentCard.method === "payment_link"
+        paymentCard.method === "offline" ||
+        paymentCard.method === "cash_on_delivery" ||
+        paymentCard.method === "payment_link"
       ) {
         if (redeemBooking) {
           dispatch(setLoading(false));
@@ -894,17 +1263,31 @@ export default function Checkout(props) {
     const billingFlags = {};
     const receiverMessages = {};
     const billingMessages = {};
+    const extraFlags = {};
+    // Forms field key or mapping -> standard billdata key.
+    const standardKeyByName = {};
+    Object.entries(standardFields).forEach(([key, field]) => {
+      standardKeyByName[field.key] = key;
+      if (field.mapping) standardKeyByName[field.mapping] = key;
+    });
+    const extraKeys = new Set(formLayout.extraFields.map((field) => field.key));
     Object.entries(fields).forEach(([name, text]) => {
       const message =
         typeof text === "string" && text.trim() ? toPlainText(text) : "";
+      const billingKey = SERVER_BILLING_FIELDS[name] || standardKeyByName[name];
       if (SERVER_RECEIVER_FIELDS[name]) {
         receiverFlags[SERVER_RECEIVER_FIELDS[name]] = true;
         if (message) receiverMessages[SERVER_RECEIVER_FIELDS[name]] = message;
-      } else if (SERVER_BILLING_FIELDS[name]) {
-        billingFlags[SERVER_BILLING_FIELDS[name]] = true;
-        if (message) billingMessages[SERVER_BILLING_FIELDS[name]] = message;
+      } else if (billingKey) {
+        billingFlags[billingKey] = true;
+        if (message) billingMessages[billingKey] = message;
+      } else if (extraKeys.has(name)) {
+        extraFlags[name] = message || true;
       }
     });
+    if (Object.keys(extraFlags).length) {
+      setExtraErrors(extraFlags);
+    }
     if (Object.keys(receiverFlags).length) {
       setReceiverErrors((prev) => ({ ...prev, ...receiverFlags }));
     }
@@ -1014,10 +1397,13 @@ export default function Checkout(props) {
           <div
             className={`fx-element-box ${visibleField.sgbm_field_1 ? "" : "fx-hidden"}`}
           >
-            <label>{__("First Name")}</label>
+            <label>
+              {fieldLabel("sgbm_field_1", __("First Name"))}
+              {requiredMark("sgbm_field_1")}
+            </label>
             <input
               type="text"
-              placeholder={__("First Name")}
+              placeholder={fieldPlaceholder("sgbm_field_1", __("First Name"))}
               value={billdata.sgbm_field_1 || ""}
               className={errorlist.sgbm_field_1 ? "fx-invalid" : ""}
               onChange={(e) =>
@@ -1033,10 +1419,13 @@ export default function Checkout(props) {
           <div
             className={`fx-element-box ${visibleField.sgbm_field_2 ? "" : "fx-hidden"}`}
           >
-            <label>{__("Last Name")}</label>
+            <label>
+              {fieldLabel("sgbm_field_2", __("Last Name"))}
+              {requiredMark("sgbm_field_2")}
+            </label>
             <input
               type="text"
-              placeholder={__("Last Name")}
+              placeholder={fieldPlaceholder("sgbm_field_2", __("Last Name"))}
               value={billdata.sgbm_field_2 || ""}
               className={errorlist.sgbm_field_2 ? "fx-invalid" : ""}
               onChange={(e) =>
@@ -1054,10 +1443,13 @@ export default function Checkout(props) {
           <div
             className={`fx-element-box ${visibleField.sgbm_field_3 ? "" : "fx-hidden"}`}
           >
-            <label>{__("Email")}</label>
+            <label>
+              {fieldLabel("sgbm_field_3", __("Email"))}
+              {requiredMark("sgbm_field_3")}
+            </label>
             <input
               type="email"
-              placeholder={__("Email")}
+              placeholder={fieldPlaceholder("sgbm_field_3", __("Email"))}
               value={billdata.sgbm_field_3 || ""}
               className={errorlist.sgbm_field_3 ? "fx-invalid" : ""}
               onChange={(e) =>
@@ -1081,7 +1473,10 @@ export default function Checkout(props) {
           <div
             className={`fx-element-box ${visibleField.sgbm_field_4 ? "" : "fx-hidden"}`}
           >
-            <label className="fx-mobile-input">{__("Mobile")}</label>
+            <label className="fx-mobile-input">
+              {fieldLabel("sgbm_field_4", __("Mobile"))}
+              {requiredMark("sgbm_field_4")}
+            </label>
             <div className="fx-phone-input">
               <PhoneInput
                 country={billdata.sgbm_field_8?.toLowerCase() || phoneCountry}
@@ -1118,14 +1513,19 @@ export default function Checkout(props) {
             </div>
           </div>
         </div>
+        {/* Other Customer Details fields (Forms). */}
+        {renderExtraFields(formLayout.customerFields)}
         <div className="fx-inputgroup">
           <div
             className={`fx-element-box ${visibleField.sgbm_field_5 ? "" : "fx-hidden"}`}
           >
-            <label>{__("Address")}</label>
+            <label>
+              {fieldLabel("sgbm_field_5", __("Address"))}
+              {requiredMark("sgbm_field_5")}
+            </label>
             <input
               type="text"
-              placeholder={__("Address")}
+              placeholder={fieldPlaceholder("sgbm_field_5", __("Address"))}
               value={billdata.sgbm_field_5 || ""}
               className={
                 errorlist.sgbm_field_5 ? "fx-invalid bigtextbox" : "bigtextbox"
@@ -1141,11 +1541,16 @@ export default function Checkout(props) {
             )}
           </div>
         </div>
+        {/* Other Billing Address fields (Forms), e.g. Address Line 2. */}
+        {renderExtraFields(formLayout.billingFields)}
         <div className="fx-inputgroup">
           <div
             className={`fx-element-box fx-selectwrapper ${visibleField.sgbm_field_8 ? "" : "fx-hidden"}`}
           >
-            <label>{__("Country")}</label>
+            <label>
+              {fieldLabel("sgbm_field_8", __("Country"))}
+              {requiredMark("sgbm_field_8")}
+            </label>
             <select
               value={billdata.sgbm_field_8 || ""}
               onChange={(e) => {
@@ -1176,7 +1581,10 @@ export default function Checkout(props) {
           <div
             className={`fx-element-box fx-selectwrapper ${visibleField.sgbm_field_7 ? "" : "fx-hidden"}`}
           >
-            <label>{__("State")}</label>
+            <label>
+              {fieldLabel("sgbm_field_7", __("State"))}
+              {requiredMark("sgbm_field_7")}
+            </label>
             <select
               value={billdata.sgbm_field_7 || ""}
               onChange={(e) => {
@@ -1203,10 +1611,13 @@ export default function Checkout(props) {
           <div
             className={`fx-element-box ${visibleField.sgbm_field_6 ? "" : "fx-hidden"}`}
           >
-            <label>{__("City")}</label>
+            <label>
+              {fieldLabel("sgbm_field_6", __("City"))}
+              {requiredMark("sgbm_field_6")}
+            </label>
             <input
               type="text"
-              placeholder={__("City")}
+              placeholder={fieldPlaceholder("sgbm_field_6", __("City"))}
               value={billdata.sgbm_field_6 || ""}
               className={errorlist.sgbm_field_6 ? "fx-invalid" : ""}
               onChange={(e) =>
@@ -1222,10 +1633,13 @@ export default function Checkout(props) {
           <div
             className={`fx-element-box ${visibleField.sgbm_field_9 ? "" : "fx-hidden"}`}
           >
-            <label>{__("Postcode")}</label>
+            <label>
+              {fieldLabel("sgbm_field_9", __("Postcode"))}
+              {requiredMark("sgbm_field_9")}
+            </label>
             <input
               type="text"
-              placeholder={__("Postcode")}
+              placeholder={fieldPlaceholder("sgbm_field_9", __("Postcode"))}
               value={billdata.sgbm_field_9 || ""}
               className={errorlist.sgbm_field_9 ? "fx-invalid" : ""}
               onChange={(e) =>
@@ -1243,10 +1657,13 @@ export default function Checkout(props) {
           <div
             className={`fx-element-box ${visibleField.sgbm_field_10 ? "" : "fx-hidden"}`}
           >
-            <label>{__("Order Notes")}</label>
+            <label>
+              {fieldLabel("sgbm_field_10", __("Order Notes"))}
+              {requiredMark("sgbm_field_10")}
+            </label>
             <input
               type="text"
-              placeholder={__("Note")}
+              placeholder={fieldPlaceholder("sgbm_field_10", __("Note"))}
               value={billdata.sgbm_field_10 || ""}
               className={
                 errorlist.sgbm_field_10 ? "bigtextbox fx-invalid" : "bigtextbox"
@@ -1262,9 +1679,18 @@ export default function Checkout(props) {
             )}
           </div>
         </div>
+        {/* Fields of the other checkout forms (Forms), under their names. */}
+        {formLayout.sections.map((section) => (
+          <div key={section.id} className="fx-form-section">
+            {section.name && (
+              <h3 className="fx-form-section-title">{section.name}</h3>
+            )}
+            {renderExtraFields(section.fields)}
+          </div>
+        ))}
 
         <div className="fx-toggleswitch">
-          {gift == true && !opendatepurchase && (
+          {showGiftRecipientSection && (
             <>
               {/* <label htmlFor="option1">Gift</label>
               <InputSwitch
@@ -1280,7 +1706,7 @@ export default function Checkout(props) {
               <div className="fx-commoninput">
                 <div class="fx-inputgroup">
                   <div
-                    className={`fx-element-box ${recipientField("first_name").enabled ? "" : "fx-hidden"}`}
+                    className={`fx-element-box ${showRecipientField("first_name") ? "" : "fx-hidden"}`}
                   >
                     <label>{__("First Name")}</label>
                     <input
@@ -1311,7 +1737,7 @@ export default function Checkout(props) {
                     )}
                   </div>
                   <div
-                    className={`fx-element-box ${recipientField("last_name").enabled ? "" : "fx-hidden"}`}
+                    className={`fx-element-box ${showRecipientField("last_name") ? "" : "fx-hidden"}`}
                   >
                     <label>{__("Last Name")}</label>
                     <input
@@ -1344,7 +1770,7 @@ export default function Checkout(props) {
                 </div>
                 <div class="fx-inputgroup">
                   <div
-                    className={`fx-element-box ${recipientField("email").enabled ? "" : "fx-hidden"}`}
+                    className={`fx-element-box ${showRecipientField("email") ? "" : "fx-hidden"}`}
                   >
                     <label>{__("Email")}</label>
                     <input
@@ -1590,10 +2016,17 @@ export default function Checkout(props) {
               </div>
             </>
           )}
-          <CouponSection bookingKey={bookingkey} />
+          {/* No coupons on gift cards, as on the native gift card checkout. */}
+          {!giftcardpurchase && <CouponSection bookingKey={bookingkey} />}
+          {/* Pay with a gift card code; not when buying a gift card. */}
+          {!giftcardpurchase && !props.redeemBooking && (
+            <GiftCardCreditSection bookingKey={bookingkey} />
+          )}
           <section
             className="fx-payment-methods"
             aria-labelledby="payment-methods-title"
+            // Paid in full with a gift card: no payment to choose.
+            style={creditCoversAll ? { display: "none" } : undefined}
           >
             <div className="fx-payment-methods-heading">
               <h2 id="payment-methods-title">{__("Choose payment method")}</h2>
@@ -1621,20 +2054,34 @@ export default function Checkout(props) {
               </div>
             )}
 
-            {!paymentMethodsLoading && paymentGroups.length > 0 && (
+            {/* Gift card credit allows card payment only. */}
+            {!paymentMethodsLoading &&
+              creditApplied &&
+              paymentGroups.length > 0 &&
+              visiblePaymentGroups.length === 0 && (
+                <div className="fx-payment-methods-error" role="alert">
+                  <span>
+                    {__(
+                      "Card payment is unavailable for the remaining amount. Remove or replace the gift card.",
+                    )}
+                  </span>
+                </div>
+              )}
+
+            {!paymentMethodsLoading && visiblePaymentGroups.length > 0 && (
               <div
                 className="fx-payment-methods-list"
                 role="radiogroup"
                 aria-labelledby="payment-methods-title"
               >
-                {paymentGroups.map((group) => {
+                {visiblePaymentGroups.map((group) => {
                   const cards = group.cards || [];
-                  const hasMultiCardGroup = paymentGroups.some(
+                  const hasMultiCardGroup = visiblePaymentGroups.some(
                     (item) => (item.cards || []).length > 1,
                   );
                   const showGroupHeading =
                     cards.length > 1 ||
-                    (paymentGroups.length > 1 && hasMultiCardGroup);
+                    (visiblePaymentGroups.length > 1 && hasMultiCardGroup);
 
                   return (
                     <div className="fx-payment-method-group" key={group.id}>
@@ -1833,8 +2280,15 @@ export default function Checkout(props) {
           <input
             type="button"
             className="btn-primary"
-            value={__("Continue")}
-            disabled={paymentMethodsLoading || !selectedPaymentCard}
+            value={
+              creditCoversAll
+                ? __("Confirm booking with gift card")
+                : __("Continue")
+            }
+            disabled={
+              !creditCoversAll &&
+              (paymentMethodsLoading || !selectedPaymentCard)
+            }
             onClick={() => checkout()}
           />
         </div>

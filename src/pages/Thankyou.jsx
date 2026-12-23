@@ -15,6 +15,7 @@ import jsPDF from "jspdf";
 import Swal from "sweetalert2";
 import { __, sprintf, withElement, getLanguageClass } from "../i18n";
 import GiftCardSheet from "./GiftCardSheet";
+import ThankyouIssuedGiftCard from "./ThankyouIssuedGiftCard";
 import { downloadGiftCardPdf } from "../Utils/giftCardPdf";
 
 export default function Thankyou() {
@@ -522,6 +523,30 @@ export default function Thankyou() {
                   {__("Total")}
                   <span>{decodeHtml(bookingData?.product_details?.total)}</span>
                 </div>
+                {/* Paid partly or fully with a gift card. */}
+                {bookingData?.gift_card_credit && (
+                  <>
+                    <div>
+                      {__("Gift card")}
+                      <span>
+                        -
+                        {decodeHtml(
+                          String(bookingData.gift_card_credit.amount_formatted),
+                        )}
+                      </span>
+                    </div>
+                    <div>
+                      {__("Paid online")}
+                      <span>
+                        {decodeHtml(
+                          String(
+                            bookingData.gift_card_credit.paid_online_formatted,
+                          ),
+                        )}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="fx-address-block">
@@ -556,6 +581,44 @@ export default function Thankyou() {
                           <strong>{bookingData?.coupon}</strong>,
                           <span className="postive_price_module_discount">
                             {decodeHtml(bookingData?.coupon_discount)}
+                          </span>,
+                        )}{" "}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+
+              {/* Gift card purchase: the card it issued. */}
+              <ThankyouIssuedGiftCard card={bookingData?.issued_gift_card} />
+
+              {/* Gift card used for this order, shown like the coupon note. */}
+              {bookingData?.gift_card_credit && (
+                <table className="fx-billing-shipping-notification noborder">
+                  <tbody>
+                    <tr>
+                      <th>
+                        <i
+                          className="fa fa-exclamation-triangle"
+                          aria-hidden="true"
+                        ></i>
+                        {__("This order has")}
+                      </th>
+                    </tr>
+                    <tr>
+                      <td className="fx-coupon-des">
+                        <i className="pi pi-angle-double-right"></i>
+                        {withElement(
+                          __("gift card %1$s with a credit of %2$s"),
+                          <strong>
+                            {`•••• ${bookingData.gift_card_credit.code_suffix || ""}`}
+                          </strong>,
+                          <span className="postive_price_module_discount">
+                            {decodeHtml(
+                              String(
+                                bookingData.gift_card_credit.amount_formatted,
+                              ),
+                            )}
                           </span>,
                         )}{" "}
                       </td>

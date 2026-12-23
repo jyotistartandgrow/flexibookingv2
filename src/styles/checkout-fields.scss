@@ -1,0 +1,121 @@
+// Checkout fields from Forms that the checkout page has no fixed place for
+// (CheckoutFormField.jsx): Address Line 2, fields the admin added, extra
+// forms. Same look as the page's own fields (component.scss).
+
+.fx-booking .fx-checkoutpage {
+  .fx-required-mark {
+    color: var(--error-color, red);
+  }
+
+  .fx-commoninput .fx-inputgroup.fx-form-fields {
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 0;
+  }
+
+  .fx-commoninput .fx-form-fields .fx-element-box.fx-form-field {
+    flex: 0 0 calc(50% - 4px);
+    width: calc(50% - 4px);
+
+    &.fx-form-field-full {
+      flex-basis: 100%;
+      width: 100%;
+    }
+  }
+
+  // The page styles text and email inputs; these types match them.
+  .fx-commoninput .fx-form-field {
+    input[type="number"],
+    input[type="date"],
+    input[type="time"],
+    .fx-form-textarea {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: var(--fx-border-medium-radius);
+      border: 1px solid var(--new-border-color);
+      font-size: var(--all-input-fontsize);
+      font-weight: 400;
+      margin: 0;
+      height: 52px;
+      background: #fff;
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+
+    input[type="color"] {
+      width: 64px;
+      height: 44px;
+      padding: 2px;
+      border-radius: var(--fx-border-medium-radius);
+      border: 1px solid var(--new-border-color);
+      background: #fff;
+      cursor: pointer;
+    }
+
+    .fx-form-textarea {
+      height: 112px;
+      resize: vertical;
+    }
+
+    input.fx-invalid,
+    select.fx-invalid,
+    .fx-form-textarea.fx-invalid,
+    .fx-form-choices.fx-invalid {
+      border: 1px solid var(--error-color) !important;
+    }
+
+    .fx-form-label label {
+      display: block;
+    }
+  }
+
+  .fx-form-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    padding: 4px 0;
+    border: 1px solid transparent;
+    border-radius: var(--fx-border-medium-radius);
+  }
+
+  .fx-commoninput label.fx-form-choice {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--normal-descriptionsize);
+    text-transform: none;
+    cursor: pointer;
+
+    input {
+      margin: 3px 0 0;
+      accent-color: var(--primary-color);
+    }
+  }
+
+  .fx-form-help {
+    margin: 4px 0 0;
+    color: var(--grey);
+    font-size: 13px;
+  }
+
+  .fx-form-section-title {
+    margin: 8px 0 12px;
+    color: var(--darkgrey);
+    font-size: var(--all-sub-heading);
+    font-weight: 400;
+  }
+}
+
+// Phones: one field per row; the page stacks its input groups here
+// (component.scss), so the basis must not apply to the height.
+@media screen and (max-width: 580px) {
+  .fx-booking
+    .fx-checkoutpage
+    .fx-commoninput
+    .fx-form-fields
+    .fx-element-box.fx-form-field {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
