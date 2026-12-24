@@ -6,12 +6,20 @@ import GiftCardPersonalise from "./GiftCardPersonalise";
 import Checkout from "./Checkout";
 import Payment from "./Payment";
 import { GiftCardSummary } from "./GiftCardParts";
+import { ConfirmDialog, confirmDialog } from "primereact/confirmdialog";
+import Swal from "sweetalert2";
 import {
   setGiftCardPurchase,
+  setGiftCardSelection,
   setStep,
   setTopbar,
   selectGiftCard,
 } from "../store/step1Slice";
+import { setCart } from "../store/step2Slice";
+import { setBookingkey } from "../store/step3Slice";
+import { setCheckoutkey, setPaymentstring } from "../store/step4Slice";
+import { clearBookingCoupons } from "../Utils/coupons";
+import { __ } from "../i18n";
 import { GIFT_CARD_STEP_NAMES } from "../Utils/giftCard";
 import "../styles/gift-card.scss";
 
@@ -72,6 +80,49 @@ export default function SgbmGiftCard(props) {
     );
   }, [step]);
 
+  // Order details: edit and delete the gift card, as the other shortcodes
+  // do for their service (Commonbox.jsx), each after a confirmation.
+  // Edit: back to step 1 with the card and amount still chosen; Continue
+  // adds the new choice to the cart (or keeps the cart when nothing changed).
+  const editCard = () =>
+    confirmDialog({
+      message: __("Are you sure you want to proceed?"),
+      header: __("Confirmation"),
+      icon: "pi pi-exclamation-triangle",
+      className: "fx-confirmation-popup",
+      acceptLabel: __("Yes"),
+      rejectLabel: __("No"),
+      accept: () => dispatch(setStep("giftcardstep")),
+    });
+  // Delete: empty the cart and start again on step 1. The personalisation
+  // (message, colour, font, recipient) is kept for the next card.
+  const deleteCard = () =>
+    confirmDialog({
+      message: __("Are you sure you want to delete this gift card?"),
+      header: __("Delete Confirmation"),
+      icon: "pi pi-exclamation-triangle",
+      className: "fx-confirmation-popup",
+      acceptLabel: __("Yes"),
+      rejectLabel: __("No"),
+      accept: () => {
+        dispatch(setGiftCardSelection({ card: null, amount: null }));
+        dispatch(setCart([]));
+        dispatch(setBookingkey(null));
+        dispatch(setCheckoutkey(null));
+        dispatch(setPaymentstring(null));
+        clearBookingCoupons(dispatch);
+        dispatch(setStep("giftcardstep"));
+        Swal.fire({
+          toast: true,
+          position: "top-end",
+          showConfirmButton: false,
+          timer: 3000,
+          icon: "success",
+          title: __("Gift card has been removed from cart"),
+        });
+      },
+    });
+
   // The shortcode numbers its steps 1-4 (Gift Card, Personalize, Checkout,
   // Payment), but the shared Checkout and Payment read the other shortcodes'
   // numbering (checkout = step 4, payment = step 5): give them this
@@ -112,6 +163,8 @@ export default function SgbmGiftCard(props) {
             recipient={[receiverInfo.firstName, receiverInfo.lastName]
               .filter(Boolean)
               .join(" ")}
+            onEdit={editCard}
+            onDelete={deleteCard}
           />
         )}
       {/* Gift Card Tab */}
@@ -126,6 +179,8 @@ export default function SgbmGiftCard(props) {
       {/* Payment Tabs */}
       <Payment {...sharedStepProps} />
       {/* End Payment Tabs */}
+      {/* Edit / delete confirmations of the order details. */}
+      <ConfirmDialog className="fx-confirmation-popup" />
     </div>
   );
 }

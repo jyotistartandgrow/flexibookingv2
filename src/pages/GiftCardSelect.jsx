@@ -255,7 +255,7 @@ export default function GiftCardSelect({
     const { currency, customAmount, purchasable } = selected;
     const canContinue = purchasable && amount !== null && !adding;
     return (
-      <div className="fx-service-details-popup">
+      <div className="fx-service-details-popup fx-giftcard-popup">
         <div className="fx-leftpopup">
           <div className="fix-maximiz-popup-img">
             <img

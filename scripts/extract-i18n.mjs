@@ -95,8 +95,10 @@ for (const file of listFiles(SRC)) {
 
   walk(ast, (node) => {
     if (node.type !== "CallExpression" || node.callee.type !== "Identifier") return;
+    // Own keys only: a local function named like an Object.prototype method
+    // (valueOf, toString, ...) is not a translation helper.
+    if (!Object.hasOwn(HELPERS, node.callee.name)) return;
     const spec = HELPERS[node.callee.name];
-    if (!spec) return;
     const where = `${rel}:${node.loc.start.line}`;
     const pick = (field) =>
       spec[field] === undefined ? "" : literal(node.arguments[spec[field]]);

@@ -18,9 +18,9 @@ const GIFT_DRAFT_STEPS = new Set(["customizestep", "checkoutstep"]);
  * Tells FlexiCart about each booking of this shortcode: when /addtocart gives
  * a booking key (any step of any tracked flow), the base cart the parent just
  * created is tagged with this flow and page. For gift cards it also saves the
- * recipient, card design, message and delivery choice as they change (the
- * recipient phone is added by Checkout, where it is validated). Customer
- * details are sent by Checkout. Renders nothing.
+ * recipient (including the phone), card design, message and delivery choice
+ * as they change, from add-to-cart on. Customer details are sent by Checkout.
+ * Renders nothing.
  */
 export default function FlexiCartTracker({ flowId }) {
   const bookingkey = useSelector((state) => state.step3.bookingkey);
@@ -65,7 +65,19 @@ export default function FlexiCartTracker({ flowId }) {
       giftCustomization: giftCustomization || {},
     });
     const details = { ...draft.gift_details };
-    delete details.recipient_contact; // sent by Checkout
+    // Recipient phone (entered on the first step of the gift flow, or at
+    // checkout). The phone input keeps the dial code, so a few digits mean
+    // "no number" (sent as "", which clears it) and a half-typed number is
+    // left out. Checkout, where the field's country is known, also sends it
+    // and checks it properly; its value wins as it is queued later.
+    const phoneDigits = String(receiverInfo?.phoneNumber || "").replace(
+      /\D/g,
+      "",
+    );
+    if (phoneDigits.length <= 4) details.recipient_contact = "";
+    else if (phoneDigits.length >= 8) {
+      details.recipient_contact = `+${phoneDigits}`;
+    } else delete details.recipient_contact;
     // A half-typed email keeps the last saved one; a cleared one clears it.
     const email = String(details.recipient_email || "").trim();
     if (email && !validateEmail(email)) delete details.recipient_email;

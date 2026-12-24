@@ -6,9 +6,17 @@ import { formatCardAmount, getDeliveryOptions } from "../Utils/giftCard";
 
 /**
  * Order details at the top of the page: the same card as the other
- * shortcodes (OrderDetailsCard.jsx, orderdetails.scss).
+ * shortcodes (OrderDetailsCard.jsx, orderdetails.scss), with the same edit
+ * and delete icons on the card (onEdit / onDelete).
  */
-export function GiftCardSummary({ card, amount, details, recipient = "" }) {
+export function GiftCardSummary({
+  card,
+  amount,
+  details,
+  recipient = "",
+  onEdit,
+  onDelete,
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const cardRef = useRef(null);
   const money = formatCardAmount(card, amount);
@@ -63,6 +71,32 @@ export function GiftCardSummary({ card, amount, details, recipient = "" }) {
                   </div>
                 )}
                 {delivery && <div className="time">{delivery}</div>}
+                {onEdit && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label={__("Edit")}
+                    onClick={() => {
+                      setIsOpen(false);
+                      onEdit();
+                    }}
+                  >
+                    <i className="pi pi-pencil"></i>
+                  </span>
+                )}{" "}
+                {onDelete && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label={__("Delete")}
+                    onClick={() => {
+                      setIsOpen(false);
+                      onDelete();
+                    }}
+                  >
+                    <i className="pi pi-trash"></i>
+                  </span>
+                )}{" "}
               </div>
               <div className="price">{money}</div>
             </div>
