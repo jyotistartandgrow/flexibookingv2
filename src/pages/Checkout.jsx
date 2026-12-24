@@ -196,6 +196,10 @@ export default function Checkout(props) {
   const [term, setTerm] = useState(false);
   const [invoice, setInvoice] = useState(false);
   const [numberOnly, setNumberOnly] = useState("");
+  // Remounts the billing PhoneInput after a prefill. When its country and
+  // value props change together it only applies the country (showing just
+  // the dial code), so a prefill that sets both needs a fresh input.
+  const [billingPhoneKey, setBillingPhoneKey] = useState(0);
   const [phoneValid, setPhoneValid] = useState(true);
   const [rphoneValid, setRPhoneValid] = useState(true);
   const [errorlist, setErrorlist] = useState({});
@@ -469,6 +473,7 @@ export default function Checkout(props) {
       sgbm_field_9: recipient.recipient_postcode || "",
     }));
     setNumberOnly(recipient.recipient_contact || "");
+    setBillingPhoneKey((key) => key + 1);
 
     if (recipient.recipient_country) {
       getState(recipient.recipient_country);
@@ -568,7 +573,10 @@ export default function Checkout(props) {
         : {}),
       sgbm_field_9: customer.postcode || current.sgbm_field_9 || "",
     }));
-    if (phoneDigits) setNumberOnly(phoneDigits);
+    if (phoneDigits) {
+      setNumberOnly(phoneDigits);
+      setBillingPhoneKey((key) => key + 1);
+    }
     if (customer.country) {
       countryPrefilledFor.current = bookingkey;
       getState(customer.country);
@@ -609,10 +617,11 @@ export default function Checkout(props) {
     props.flowId,
   ]);
 
-  // FlexiCart gift draft: the recipient phone lives on this page (with its
-  // country and validity), so it is added here; FlexiCartTracker sends the
-  // rest of the gift groups. A half-typed number is not sent; a cleared one
-  // is sent as "" and clears the saved value.
+  // FlexiCart gift draft: FlexiCartTracker sends the gift groups, with a
+  // rough check of the recipient phone. When the phone field is shown here,
+  // its country is known: send the properly checked value too (queued after
+  // the tracker's, so it wins). A half-typed number is not sent; a cleared
+  // one is sent as "" and clears the saved value.
   const recipientPhoneEnabled = recipientField("phone").enabled;
   useEffect(() => {
     if (
@@ -1479,6 +1488,7 @@ export default function Checkout(props) {
             </label>
             <div className="fx-phone-input">
               <PhoneInput
+                key={billingPhoneKey}
                 country={billdata.sgbm_field_8?.toLowerCase() || phoneCountry}
                 value={billdata.sgbm_field_4}
                 className={errorlist.sgbm_field_4 ? "fx-invalid" : ""}
