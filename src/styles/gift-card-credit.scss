@@ -1,123 +1,130 @@
 // "Have a gift card?" on the checkout page (GiftCardCreditSection.jsx) and
 // the gift card credit lines of the order summary (Commonbox.jsx).
 
+// Same look as "Have a coupon?" (CouponSection.jsx): the shared coupon
+// classes (.fx-couponcontainer, .fx-coupon-box, .fx-apply-btn…) style the
+// checkbox, the code box and the trash icon. Only the extras are here.
 .fx-booking .fx-gc-credit {
-  margin: 16px 0 24px;
-  padding: 24px;
-  border: 1px solid var(--new-border-color);
-  border-radius: var(--fx-border-medium-radius);
-  background: var(--white, #fff);
-  text-align: left;
+  .fx-couponcontainer {
+    margin-top: 16px;
+  }
 
-  .fx-gc-credit-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 0 0 12px;
-    color: var(--darkgrey);
-    font-size: var(--all-sub-heading);
-    font-weight: 400;
+  .fx-coupon-box input[type="text"]:disabled {
+    background: none;
+    cursor: not-allowed;
+  }
 
-    svg {
-      flex: 0 0 auto;
-      color: var(--primary-color);
+  .fx-coupon-box input[type="text"].fx-invalid {
+    color: var(--error-color);
+  }
+
+  .fx-coupon-box:has(input.fx-invalid) {
+    border-color: var(--error-color);
+  }
+
+  .fx-apply-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .fx-delete-coupon i {
+    cursor: pointer;
+  }
+
+  // Applied gift card: amount, summary and note, as wide as the code box.
+  // White box around the amount, the summary and the note.
+  .fx-gc-credit-applied {
+    width: 61%;
+    margin-top: 4px;
+    padding: 16px;
+    border: 1px solid var(--new-border-color);
+    border-radius: 8px;
+    background: var(--white);
+    box-sizing: border-box;
+
+    .fx-coupon-box {
+      width: 100%;
+      margin-bottom: 0;
     }
   }
 
-  label {
-    display: block;
-    margin: 12px 0 6px;
+  .fx-gc-credit-amount-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+
+  .fx-commoninput label.fx-gc-credit-label {
+    margin: 0;
     color: var(--darkgrey);
-    font-size: 14px;
-    font-weight: 400;
+    font-size: var(--normal-descriptionsize);
+    font-weight: 500;
     text-transform: none;
   }
 
-  .fx-gc-credit-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
-    gap: 8px;
-
-    input[type="text"],
-    input[type="number"] {
-      flex: 1 1 260px;
-      max-width: 400px;
-      height: 52px;
-      margin: 0;
-      padding: 14px 16px;
-      border: 1px solid var(--new-border-color);
-      border-radius: var(--fx-border-medium-radius);
-      background: #fff;
-      font-size: var(--all-input-fontsize);
-      box-sizing: border-box;
-
-      &:disabled {
-        background: #f6f6f8;
-        cursor: not-allowed;
-      }
-
-      &.fx-invalid {
-        border-color: var(--error-color) !important;
-      }
-    }
-  }
-
-  .fx-gc-credit-btn {
-    flex: 0 0 auto;
+  // Small outlined button.
+  button.fx-gc-credit-max {
+    flex: none;
     width: auto;
-    min-height: 52px;
+    height: auto;
+    min-height: 0;
     margin: 0;
-    padding: 10px 14px;
+    padding: 4px 12px;
     border: 1px solid var(--primary-color);
-    border-radius: var(--fx-border-medium-radius);
-    background: #fff;
-    color: var(--darkgrey);
-    font-size: var(--normal-descriptionsize);
-    cursor: pointer;
+    border-radius: 999px;
+    background: var(--white);
     box-shadow: none;
+    color: var(--primary-color);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    text-transform: none;
+    cursor: pointer;
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled),
+    &:focus-visible {
       background: var(--primary-color);
-      color: #fff;
+      color: var(--white);
     }
 
     &:disabled {
-      opacity: 0.55;
+      border-color: var(--new-border-color);
+      background: var(--white);
+      color: var(--grey);
+      opacity: 0.7;
       cursor: not-allowed;
     }
   }
 
   .fx-gc-credit-help,
-  .fx-gc-credit-note,
+  .fx-gc-credit-fineprint,
   .fx-gc-credit-status {
-    margin: 8px 0 0;
-    font-size: 14px;
-  }
-
-  .fx-gc-credit-help {
+    margin: 6px 0 0;
     color: var(--grey);
-  }
-
-  .fx-gc-credit-note {
-    color: var(--darkgrey);
-    font-weight: 600;
+    font-size: var(--small-font-size, 14px);
+    line-height: 1.5;
   }
 
   .fx-gc-credit-status {
     color: var(--error-color, #d32f2f);
   }
 
+  // Balance summary: three lines and the amount left to pay.
   .fx-gc-credit-summary {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 6px 16px;
-    max-width: 480px;
     margin: 16px 0 0;
-    padding: 12px 16px;
-    border-radius: var(--fx-border-medium-radius);
-    background: #f8f8fb;
-    font-size: 14px;
+    padding: 4px 16px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--primary-color) 5%, var(--white));
+    font-size: var(--small-font-size, 14px);
+
+    > div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 8px 0;
+    }
 
     dt {
       margin: 0;
@@ -127,15 +134,58 @@
     dd {
       margin: 0;
       color: var(--darkgrey);
-      font-weight: 600;
+      font-weight: 500;
       text-align: right;
+      white-space: nowrap;
     }
 
-    dt:last-of-type,
-    dd:last-of-type {
-      padding-top: 6px;
-      border-top: 1px solid var(--new-border-color);
+    .fx-gc-credit-used dd {
+      color: var(--primary-color);
     }
+
+    .fx-gc-credit-due-row {
+      margin-top: 4px;
+      padding: 12px 0;
+      border-top: 1px solid
+        color-mix(in srgb, var(--primary-color) 18%, var(--white));
+
+      dt,
+      dd {
+        color: var(--darkgrey);
+        font-size: var(--normal-descriptionsize);
+        font-weight: 600;
+      }
+    }
+  }
+
+  // "Your gift card covers this order."
+  .fx-gc-credit-note {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 0 0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #ecf8f0;
+    color: #1a7f3c;
+    font-size: var(--small-font-size, 14px);
+    font-weight: 500;
+
+    svg {
+      flex: none;
+    }
+  }
+}
+
+@media screen and (max-width: 580px) {
+  .fx-booking .fx-gc-credit .fx-gc-credit-applied {
+    width: 90%;
+    padding: 12px;
+  }
+
+  // The shared phone rule sets coupon boxes to 90%: here the block is.
+  .fx-booking .fx-gc-credit .fx-gc-credit-applied .fx-coupon-box {
+    width: 100% !important;
   }
 }
 
@@ -160,18 +210,5 @@
   .fx-gc-credit-due {
     color: var(--darkgrey);
     font-weight: 600;
-  }
-}
-
-@media screen and (max-width: 580px) {
-  .fx-booking .fx-gc-credit {
-    padding: 16px;
-
-    .fx-gc-credit-controls input[type="text"],
-    .fx-gc-credit-controls input[type="number"],
-    .fx-gc-credit-btn {
-      flex-basis: 100%;
-      max-width: none;
-    }
   }
 }
