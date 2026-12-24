@@ -15,6 +15,26 @@ export const GIFT_CARD_STEP_NAMES = [
 // Colours the visitor can choose for the card (Personalise step).
 export const PREVIEW_COLORS = ["#2e7380", "#9c7a52", "#26303b", "#a8586a"];
 
+// The server accepts any "#rrggbb" colour (BM_Gift_Card_Service::normalize_color).
+export const isHexColor = (value) =>
+  typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+
+// Black or white text, whichever reads better on the colour; same formula as
+// BM_Gift_Card_Service::text_color so the preview matches the issued card.
+export const cardTextColor = (color) => {
+  if (!isHexColor(color)) return "#ffffff";
+  const [r, g, b] = [1, 3, 5].map((start) => {
+    const value = parseInt(color.slice(start, start + 2), 16) / 255;
+    return value <= 0.04045
+      ? value / 12.92
+      : Math.pow((value + 0.055) / 1.055, 2.4);
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+    ? "#000000"
+    : "#ffffff";
+};
+
 // "€100" for whole amounts, "€75.50" otherwise, in the page's language.
 export const formatMoney = (value, currency) => {
   const amount = Number(value);

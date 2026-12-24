@@ -16,6 +16,7 @@ import {
   giftCardArt,
   isValidCustom,
   normalizeGiftCard,
+  isHexColor,
   PREVIEW_COLORS,
 } from "../Utils/giftCard";
 import {
@@ -229,8 +230,8 @@ export default function GiftCardSelect({
     if (!details.color) {
       dispatch(
         setGiftCardDetails({
-          color: PREVIEW_COLORS.includes(selected.color)
-            ? selected.color
+          color: isHexColor(selected.color)
+            ? selected.color.toLowerCase()
             : PREVIEW_COLORS[0],
         }),
       );

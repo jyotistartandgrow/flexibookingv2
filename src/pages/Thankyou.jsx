@@ -15,7 +15,6 @@ import jsPDF from "jspdf";
 import Swal from "sweetalert2";
 import { __, sprintf, withElement, getLanguageClass } from "../i18n";
 import GiftCardSheet from "./GiftCardSheet";
-import ThankyouIssuedGiftCard from "./ThankyouIssuedGiftCard";
 import { downloadGiftCardPdf } from "../Utils/giftCardPdf";
 
 export default function Thankyou() {
@@ -136,6 +135,24 @@ export default function Thankyou() {
       dispatch(setLoading(false));
       trackMarketingPurchase(data?.data?.marketing);
     }
+  };
+
+  // Gift card purchase: the card it issued (null for other orders).
+  const issuedGiftCard = bookingData?.issued_gift_card?.issued
+    ? bookingData.issued_gift_card
+    : null;
+
+  const copyGiftCardCode = () => {
+    navigator.clipboard?.writeText(issuedGiftCard?.code || "").then(() => {
+      Swal.fire({
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 2000,
+        icon: "success",
+        title: __("Gift card code copied!"),
+      });
+    });
   };
 
   const handlePrint = useReactToPrint({
@@ -330,6 +347,21 @@ export default function Thankyou() {
                   ></i>
                 </button>
               )}
+              {/* Gift card purchase: the issued card's PDF. */}
+              {issuedGiftCard?.pdf_url && (
+                <a
+                  className="fx-btn-light"
+                  href={issuedGiftCard.pdf_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {" "}
+                  <span className="fx-thankubuttontext">
+                    {__("Gift Card")}
+                  </span>{" "}
+                  <i className="pi pi-download"></i>
+                </a>
+              )}
             </div>
           </div>
           <GiftCardSheet ref={giftCardRef} card={bookingData?.gift_card} />
@@ -371,6 +403,27 @@ export default function Thankyou() {
                   <span>{bookingData?.payment_ref_id}</span>
                 </div>
               </div>
+
+              {issuedGiftCard?.code && (
+                <div className="fx-order-row">
+                  <div>
+                    {__("Gift card code:")}
+                    <br />
+                    <span className="fx-issued-gc-code">
+                      {issuedGiftCard.code}
+                      <button
+                        type="button"
+                        className="fx-copy-btn"
+                        aria-label={__("Copy gift card code")}
+                        title={__("Copy gift card code")}
+                        onClick={copyGiftCardCode}
+                      >
+                        <i className="pi pi-copy"></i>
+                      </button>
+                    </span>
+                  </div>
+                </div>
+              )}
 
               <table className="fx-order-table">
                 <thead>
@@ -589,8 +642,6 @@ export default function Thankyou() {
                 </table>
               )}
 
-              {/* Gift card purchase: the card it issued. */}
-              <ThankyouIssuedGiftCard card={bookingData?.issued_gift_card} />
 
               {/* Gift card used for this order, shown like the coupon note. */}
               {bookingData?.gift_card_credit && (

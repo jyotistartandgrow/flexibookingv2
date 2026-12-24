@@ -4,6 +4,7 @@ import { sprintf, __ } from "../i18n";
 import {
   getDeliveryOptions,
   isEmail,
+  isHexColor,
   normalizeFonts,
   PREVIEW_COLORS,
 } from "../Utils/giftCard";
@@ -311,24 +312,32 @@ export default function GiftCardPersonalise({ giftCardIds = [] }) {
             <section className="fx-gc-box">
               <div className="fx-gc-box-head">
                 <h3 className="fx-gc-box-title">{__("Preview")}</h3>
-                <div
-                  className="fx-gc-colors"
-                  role="radiogroup"
-                  aria-label={__("Card colour")}
+                <label
+                  className="fx-gc-color-picker"
+                  title={__("Choose card colour")}
                 >
-                  {PREVIEW_COLORS.map((color, index) => (
-                    <button
-                      key={color}
-                      type="button"
-                      role="radio"
-                      aria-checked={details.color === color}
-                      aria-label={sprintf(__("Colour %d"), index + 1)}
-                      className={`fx-gc-color${details.color === color ? " is-selected" : ""}`}
-                      style={{ "--fx-gc-color": color }}
-                      onClick={() => set("color")(color)}
-                    />
-                  ))}
-                </div>
+                  <span
+                    className="fx-gc-color"
+                    style={{
+                      "--fx-gc-color": isHexColor(details.color)
+                        ? details.color
+                        : PREVIEW_COLORS[0],
+                    }}
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="color"
+                    aria-label={__("Card colour")}
+                    value={
+                      isHexColor(details.color)
+                        ? details.color.toLowerCase()
+                        : PREVIEW_COLORS[0]
+                    }
+                    onChange={(event) =>
+                      set("color")(event.target.value.toLowerCase())
+                    }
+                  />
+                </label>
               </div>
 
               <GiftCardPreview

@@ -200,6 +200,10 @@ export default function Checkout(props) {
   // value props change together it only applies the country (showing just
   // the dial code), so a prefill that sets both needs a fresh input.
   const [billingPhoneKey, setBillingPhoneKey] = useState(0);
+  // The prefilled phone (digits) until the visitor edits it. A later country
+  // change (site country, /settings arriving) would make PhoneInput replace it
+  // with the new dial code, so the input is remounted to keep it.
+  const prefilledPhone = useRef("");
   const [phoneValid, setPhoneValid] = useState(true);
   const [rphoneValid, setRPhoneValid] = useState(true);
   const [errorlist, setErrorlist] = useState({});
@@ -473,6 +477,7 @@ export default function Checkout(props) {
       sgbm_field_9: recipient.recipient_postcode || "",
     }));
     setNumberOnly(recipient.recipient_contact || "");
+    prefilledPhone.current = String(recipient.recipient_contact || "");
     setBillingPhoneKey((key) => key + 1);
 
     if (recipient.recipient_country) {
@@ -575,6 +580,7 @@ export default function Checkout(props) {
     }));
     if (phoneDigits) {
       setNumberOnly(phoneDigits);
+      prefilledPhone.current = phoneDigits;
       setBillingPhoneKey((key) => key + 1);
     }
     if (customer.country) {
@@ -683,6 +689,22 @@ export default function Checkout(props) {
     props.redeemBooking,
     voucherDetail,
   ]);
+
+  // A prefilled phone survives a later country change (see prefilledPhone).
+  const billingPhoneCountry =
+    billdata.sgbm_field_8?.toLowerCase() || phoneCountry;
+  const phoneCountryShown = useRef(billingPhoneCountry);
+  useEffect(() => {
+    if (phoneCountryShown.current === billingPhoneCountry) return;
+    phoneCountryShown.current = billingPhoneCountry;
+    if (
+      prefilledPhone.current &&
+      String(billdata.sgbm_field_4 || "") === prefilledPhone.current
+    ) {
+      setBillingPhoneKey((key) => key + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billingPhoneCountry]);
 
   // Gift Recipient form settings. Not critical: on failure the defaults stay.
   const getRecipientFields = async () => {
@@ -1489,10 +1511,13 @@ export default function Checkout(props) {
             <div className="fx-phone-input">
               <PhoneInput
                 key={billingPhoneKey}
-                country={billdata.sgbm_field_8?.toLowerCase() || phoneCountry}
+                country={billingPhoneCountry}
                 value={billdata.sgbm_field_4}
                 className={errorlist.sgbm_field_4 ? "fx-invalid" : ""}
                 onChange={(phone, country) => {
+                  if (phone !== prefilledPhone.current) {
+                    prefilledPhone.current = "";
+                  }
                   setBilldata({ ...billdata, sgbm_field_4: phone });
                   // Remove dial code to check number only
                   const number = phone.replace("+" + country.dialCode, "");

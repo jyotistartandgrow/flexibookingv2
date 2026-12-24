@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { sprintf, __ } from "../i18n";
-import { formatCardAmount, getDeliveryOptions } from "../Utils/giftCard";
+import {
+  cardTextColor,
+  formatCardAmount,
+  getDeliveryOptions,
+} from "../Utils/giftCard";
 
 // Pieces shared by the Personalise and Checkout steps of the gift card page.
 
@@ -118,7 +122,10 @@ export function GiftCardPreview({ card, amount, details, recipient = "" }) {
   return (
     <div
       className="fx-gc-preview fx-gc-preview-wide"
-      style={{ "--fx-gc-color": details.color }}
+      style={{
+        "--fx-gc-color": details.color,
+        "--fx-gc-text": cardTextColor(details.color),
+      }}
       aria-hidden="true"
     >
       <span className="fx-gc-preview-name">
